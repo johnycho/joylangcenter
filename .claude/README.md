@@ -13,7 +13,8 @@
 │   └── vercel-deploy.md   · Vercel 배포는 사용자 확인 후 진행
 ├── skills/                ← 실행 절차(규칙의 "어떻게", 호출형)
 │   ├── blog-post/SKILL.md    · 네이버 블로그 → 홈페이지 게시글 변환 절차 (/blog-post)
-│   └── deploy-relay/SKILL.md · Cusdis→Slack relay Vercel 배포 절차 (/deploy-relay, 실행 전 확인)
+│   ├── deploy-relay/SKILL.md · Cusdis→Slack relay Vercel 배포 절차 (/deploy-relay, 실행 전 확인)
+│   └── slp-trend/SKILL.md    · 언어치료 동향 매거진 → Slack 케이스 스터디 채널 (/slp-trend, joy-bot 주간 자동)
 └── hooks/                 ← 자동 검증/강제
     └── check-git-account.sh · 커밋·푸시 시 johnycho 계정인지 검증(PreToolUse)
 ```
