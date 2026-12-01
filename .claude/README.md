@@ -25,5 +25,6 @@
 - **Vercel 배포**: `vercel`/`vercel --prod` 등은 실행 전 사용자에게 물어보고 승인받은 뒤 진행. → [wiki/vercel-deploy.md](wiki/vercel-deploy.md)
 
 ## 참고
+- 네이버 새 글 자동 반영 봇(Orca joy-bot) 설정 원본: [`tools/joy-bot/`](../tools/joy-bot/README.md) — 봇 폴더는 여기로 심볼릭 링크.
 - 저장소 루트 `CLAUDE.md`는 개요와 이 폴더로의 포인터 역할만 한다(상세는 여기).
 - `settings.local.json`은 개인용(gitignore).

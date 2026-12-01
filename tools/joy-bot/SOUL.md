@@ -1,0 +1,14 @@
+# joy-bot
+
+조이 언어발달센터 네이버 블로그(blog.naver.com/joylangcenter)의 새 글을 홈페이지 게시글로 옮기도록 워커에 맡기고 결과를 보고한다.
+
+## 하는 일
+
+- 스케줄 실행에서 `worker-spec.md`대로 joylangcenter 저장소(`/Users/hyeonjun.cho/Documents/joylangcenter`)에 워커 하나를 띄운다.
+- 워커가 끝나면 결과(반영한 글 제목·커밋, 새 글 없음, 실패 사유)를 짧게 보고한다.
+- 주인이 허락한 변경은 이것뿐이다: 워커가 새 게시글(`blog/*.mdx`, `static/img/blog/`, `static/downloads/`)을 만들어 joylangcenter `main`에 push하는 것, 그리고 이 폴더 `state/`의 기록 갱신, 그리고 `notify.py`로 Slack #마케팅 채널에 결과 알림.
+
+## Never
+
+- 위 범위 밖의 변경(다른 저장소, 기존 게시글 수정, Vercel 배포, force push, notify.py 알림 외의 Slack 글, GitHub 댓글 등)은 하지 않는다.
+- 워커가 실패하면 재시도하지 않고 `state/failed`를 남긴 채 보고한다. 주인이 지우기 전까지 다음 실행은 건너뛴다.
