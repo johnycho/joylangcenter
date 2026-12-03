@@ -5,8 +5,10 @@ Usage:
   seo-notify.py [--dry-run] [< insights.json]
 
 Reads state/seo-latest.json (written by seo-fetch.mjs). Optional stdin is {"insights": ["...", ...]}: two or
-three short observations the bot writes from the numbers. Keywords that were not in the previous week's top 30
-are marked 🆕, comparing against the last report kept in state/seo-history/. --dry-run prints the blocks
+three short observations the bot writes from the numbers. A site path written as {/blog/<slug>} in an insight
+becomes a link titled with that page's real title. Keywords that were not in the previous week's top 30
+are marked 🆕, comparing against the last report kept in state/seo-history/. Rankings go in Block Kit tables and
+the daily clicks in a bar chart image rendered by QuickChart (only the dates and click counts go to it). --dry-run prints the blocks
 instead of posting. After a successful post the report is copied into state/seo-history/<latestDate>.json.
 
 The bot token is read from the macOS keychain (service joy-bot-slack) at run time.
@@ -17,6 +19,7 @@ import json
 import re
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -28,7 +31,7 @@ REPO = Path("/Users/hyeonjun.cho/Documents/joylangcenter")
 SITE = "https://joylangcenter.com"
 KEYWORDS_SHOWN = 10
 PAGES_SHOWN = 5
-SPARK = "▁▂▃▄▅▆▇█"
+CHART = "https://quickchart.io/chart"
 WEEKDAYS = "월화수목금토일"
 
 
@@ -71,11 +74,11 @@ def page_titles() -> dict:
     return titles
 
 
-def change(ratio, unit: str = "%") -> str:
+def change(ratio) -> str:
     if ratio is None:
         return ""
     arrow = "🔺" if ratio > 0 else "🔻" if ratio < 0 else "➖"
-    return f"{arrow} {abs(ratio):g}{unit}"
+    return f"{arrow} {abs(ratio):g}%"
 
 
 def day(date: str) -> str:
@@ -92,47 +95,98 @@ def previous_keywords(latest_date: str) -> "set | None":
     return {q["key"] for q in json.loads(older[-1].read_text(encoding="utf-8")).get("querys", [])}
 
 
+def text_cell(text) -> dict:
+    return {"type": "raw_text", "text": str(text)}
+
+
+def bold_cell(text) -> dict:
+    return {"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": [
+        {"type": "text", "text": str(text), "style": {"bold": True}}]}]}
+
+
+def link_cell(text: str, url: str) -> dict:
+    return {"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": [
+        {"type": "link", "text": text, "url": url}]}]}
+
+
+def table(header: list, rows: list, aligns: list) -> dict:
+    return {"type": "table",
+            "column_settings": [{"align": align, "is_wrapped": align == "left"} for align in aligns],
+            "rows": [[bold_cell(h) for h in header]] + rows}
+
+
+def chart_url(logs: list) -> str:
+    """A bar chart of daily clicks. Labels stay ASCII: the renderer has no Korean font."""
+    config = {
+        "type": "bar",
+        "data": {"labels": [f"{log['date'][4:6]}/{log['date'][6:]}" for log in logs],
+                 "datasets": [{"data": [log["clickCount"] for log in logs], "backgroundColor": "#f39c12"}]},
+        "options": {"legend": {"display": False}, "layout": {"padding": {"top": 30}},
+                    "scales": {"yAxes": [{"ticks": {"beginAtZero": True, "precision": 0, "fontSize": 14}}],
+                               "xAxes": [{"ticks": {"fontSize": 14}, "gridLines": {"display": False}}]},
+                    "plugins": {"datalabels": {"anchor": "end", "align": "top", "color": "#333",
+                                               "font": {"size": 16, "weight": "bold"}}}},
+    }
+    query = {"c": json.dumps(config, separators=(",", ":")), "w": 600, "h": 260, "bkg": "white", "f": "png"}
+    return f"{CHART}?{urllib.parse.urlencode(query)}"
+
+
+def insight_text(insight: str, titles: dict) -> str:
+    """Escapes an insight and turns each {/path} into a link titled with that page's title."""
+    def link(found: re.Match) -> str:
+        path = found.group(1).rstrip("/") or "/"
+        return f"<{SITE}{'' if path == '/' else path}|{esc(titles.get(path, path))}>"
+    parts = re.split(r"(\{/[^{}\s]*\})", insight)
+    return "".join(link(re.match(r"\{(/[^{}\s]*)\}", part)) if re.fullmatch(r"\{/[^{}\s]*\}", part) else esc(part)
+                   for part in parts)
+
+
 def blocks_of(report: dict, insights: list) -> list:
     period, logs = report["period"], sorted(report.get("logs", []), key=lambda log: log["date"])
     span = f"{day(logs[0]['date'])} ~ {day(logs[-1]['date'])}" if logs else f"~ {day(report['latestDate'])}"
     known = previous_keywords(report["latestDate"])
     titles = page_titles()
 
-    clicks = [log["clickCount"] for log in logs]
-    top = max(clicks) if clicks and max(clicks) else 1
-    spark = "".join(SPARK[round(c / top * (len(SPARK) - 1))] for c in clicks)
-    daily = "  ".join(f"{day(log['date'])[3:5]}일 {log['clickCount']}" for log in logs)
-
-    keyword_lines = []
+    keyword_rows = []
     for n, q in enumerate(report["querys"][:KEYWORDS_SHOWN], 1):
         new = " 🆕" if known is not None and q["key"] not in known else ""
-        keyword_lines.append(f"`{n:>2}` *{esc(q['key'])}*{new}   클릭 {q['clickCount']} · 노출 {q['exposeCount']:,} · CTR {q['ctr']:g}%")
+        keyword_rows.append([text_cell(n), text_cell(q["key"] + new), text_cell(q["clickCount"]),
+                             text_cell(f"{q['exposeCount']:,}"), text_cell(f"{q['ctr']:g}%")])
 
-    page_lines = []
+    page_rows = []
     for n, u in enumerate(report["urls"][:PAGES_SHOWN], 1):
-        path = u["key"].removeprefix(SITE) or "/"
-        page_lines.append(f"`{n}` <{u['key']}|{esc(titles.get(path.rstrip('/') or '/', path))}>   클릭 {u['clickCount']} · 노출 {u['exposeCount']:,}")
+        path = u["key"].removeprefix(SITE).rstrip("/") or "/"
+        page_rows.append([text_cell(n), link_cell(titles.get(path, path), u["key"]), text_cell(u["clickCount"]),
+                          text_cell(f"{u['exposeCount']:,}"), text_cell(f"{u['ctr']:g}%")])
 
     blocks = [
         {"type": "header", "text": {"type": "plain_text", "text": "📈 주간 네이버 검색 리포트", "emoji": True}},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🗓 {span}  |  joylangcenter.com  |  PC + Mobile  |  출처: 네이버 서치어드바이저"}]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🗓 {span}   |   joylangcenter.com   |   PC + Mobile   |   출처: 네이버 서치어드바이저"}]},
         {"type": "section", "fields": [
-            {"type": "mrkdwn", "text": f"*👆 검색 클릭*\n*{period['clickCount']:,}*회  {change(period.get('prevClickRatio'))}"},
-            {"type": "mrkdwn", "text": f"*👀 검색 노출*\n*{period['exposeCount']:,}*회  {change(period.get('prevExposeRatio'))}"},
-            {"type": "mrkdwn", "text": f"*🎯 평균 CTR*\n*{period['ctr']:g}%*  {change(period.get('prevCtrRatio'))}"},
-            {"type": "mrkdwn", "text": f"*📊 일별 클릭*\n`{spark}`"},
+            {"type": "mrkdwn", "text": f"*👆 검색 클릭*\n*{period['clickCount']:,}*회   {change(period.get('prevClickRatio'))}"},
+            {"type": "mrkdwn", "text": f"*👀 검색 노출*\n*{period['exposeCount']:,}*회   {change(period.get('prevExposeRatio'))}"},
+            {"type": "mrkdwn", "text": f"*🎯 평균 CTR*\n*{period['ctr']:g}%*   {change(period.get('prevCtrRatio'))}"},
         ]},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"증감은 지난 7일 대비  |  {daily}"}]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": "증감은 직전 7일 대비"}]},
+    ]
+    if logs:
+        blocks += [
+            {"type": "section", "text": {"type": "mrkdwn", "text": "*📊 일별 검색 클릭*"}},
+            {"type": "image", "image_url": chart_url(logs), "alt_text": "일별 검색 클릭 막대그래프"},
+        ]
+    blocks += [
         {"type": "divider"},
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*🔎 검색 키워드 TOP {KEYWORDS_SHOWN}*\n" + "\n".join(keyword_lines)}},
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*📄 많이 찾은 페이지 TOP {PAGES_SHOWN}*\n" + "\n".join(page_lines)}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*🔎 검색 키워드 TOP {KEYWORDS_SHOWN}*"}},
+        table(["순위", "키워드", "클릭", "노출", "CTR"], keyword_rows, ["center", "left", "right", "right", "right"]),
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*📄 많이 찾은 페이지 TOP {PAGES_SHOWN}*"}},
+        table(["순위", "페이지", "클릭", "노출", "CTR"], page_rows, ["center", "left", "right", "right", "right"]),
     ]
     if insights:
         blocks += [
             {"type": "divider"},
-            {"type": "section", "text": {"type": "mrkdwn", "text": "*💡 이번 주 포인트*\n" + "\n".join(f"• {esc(i)}" for i in insights)}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": "*💡 이번 주 포인트*\n" + "\n".join(f"• {insight_text(i, titles)}" for i in insights)}},
         ]
-    legend = "🆕 지난주 TOP 30에 없던 키워드  |  " if known is not None else ""
+    legend = "🆕 지난주 TOP 30에 없던 키워드   |   " if known is not None else ""
     blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"{legend}🤖 joy-bot이 매주 월요일 보내 드려요"}]})
     return blocks
 
@@ -153,7 +207,7 @@ def main() -> int:
     stdin = "" if sys.stdin.isatty() else sys.stdin.read().strip()
     insights = (json.loads(stdin).get("insights") or []) if stdin else []
     blocks = blocks_of(report, insights)
-    text = f"📈 주간 네이버 검색 리포트 — 클릭 {report['period']['clickCount']:,} · 노출 {report['period']['exposeCount']:,}"
+    text = f"📈 주간 네이버 검색 리포트 — 클릭 {report['period']['clickCount']:,}회, 노출 {report['period']['exposeCount']:,}회"
     if dry_run:
         print(json.dumps({"text": text, "blocks": blocks}, ensure_ascii=False, indent=1))
         return 0
