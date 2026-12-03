@@ -10,7 +10,8 @@
 ├── wiki/                  ← 참조 문서(규칙의 "무엇/왜")
 │   ├── blog-authoring.md  · 게시글(.mdx) 작성 상세 규칙
 │   ├── git-account.md     · Git 계정(johnycho) 정책
-│   └── vercel-deploy.md   · Vercel 배포는 사용자 확인 후 진행
+│   ├── vercel-deploy.md   · Vercel 배포는 사용자 확인 후 진행
+│   └── joy-bot-automation.md · joy-bot(Orca) 자동화 공통 규칙(실행 구조·파일·Slack 형식)
 ├── skills/                ← 실행 절차(규칙의 "어떻게", 호출형)
 │   ├── blog-post/SKILL.md    · 네이버 블로그 → 홈페이지 게시글 변환 절차 (/blog-post)
 │   ├── deploy-relay/SKILL.md · Cusdis→Slack relay Vercel 배포 절차 (/deploy-relay, 실행 전 확인)

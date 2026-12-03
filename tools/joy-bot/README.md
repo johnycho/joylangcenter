@@ -11,6 +11,8 @@
 매주 월 9시 → 워커가 seo-spec.md대로 seo-fetch.mjs(ego-browser)로 서치어드바이저 7일 데이터 수집 → 포인트 작성 → seo-notify.py로 #마케팅에 게시
 ```
 
+새 자동화를 추가할 때는 [joy-bot 자동화 규칙](../../.claude/wiki/joy-bot-automation.md)을 따릅니다.
+
 ## 파일
 
 이 폴더가 원본이고, 봇 폴더(`~/.orca/bots/joy-bot/`)의 같은 이름 파일은 여기로 걸린 심볼릭 링크입니다.

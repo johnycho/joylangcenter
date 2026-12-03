@@ -12,6 +12,8 @@
   - 이 저장소는 **johnycho** 계정으로 커밋·푸시 (머신 기본은 johny-cho). 커밋/푸시 시 hook이 자동 검증.
 - **Vercel 배포 정책** → [`.claude/wiki/vercel-deploy.md`](.claude/wiki/vercel-deploy.md)
   - `vercel`/`vercel --prod` 등 배포는 **실행 전 사용자에게 물어보고 승인 후** 진행 (대상: `tools/joyutils`).
+- **joy-bot(Orca) 자동화 규칙** → [`.claude/wiki/joy-bot-automation.md`](.claude/wiki/joy-bot-automation.md)
+  - 정기 자동화는 joy-bot 하나로, Home Chat이 워커를 띄우는 방식·Block Kit 메시지 형식·키체인 비밀값 등 기존 자동화와 같은 방식으로 만든다.
 
 ## 참고
 - 로컬에서 네이버 지도는 도메인 인증 제한으로 "API 인증 실패"가 뜬다(운영 사이트에선 정상).
