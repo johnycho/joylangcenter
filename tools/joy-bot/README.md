@@ -2,11 +2,13 @@
 
 네이버 블로그 새 글을 홈페이지 게시글로 옮기고, 결과를 Slack #마케팅 채널에 알리는 Orca 봇입니다.
 
-매주 월요일 9시에는 언어치료 최신 동향을 정리한 **📰 JOY 언어치료 매거진**을 케이스 스터디 채널에 올립니다.
+매주 월요일 9시에는 언어치료 최신 동향을 정리한 **📰 JOY 언어치료 매거진**을 케이스 스터디 채널에,
+10시에는 네이버 서치어드바이저 기반 **📈 주간 네이버 검색 리포트**를 #마케팅 채널에 올립니다.
 
 ```
 10분마다 precheck.sh (RSS에 새 글?) → 워커가 worker-spec.md대로 게시글 작성·push → 배포 확인 → notify.py로 Slack 알림
 매주 월 9시 → 봇이 trend-spec.md대로 자료 조사(slp-trend 스킬) → trend-notify.py로 케이스 스터디 채널에 Block Kit 게시
+매주 월 10시 → 봇이 seo-spec.md대로 seo-fetch.mjs(ego-browser)로 서치어드바이저 7일 데이터 수집 → 포인트 작성 → seo-notify.py로 #마케팅에 게시
 ```
 
 ## 파일
@@ -22,6 +24,9 @@
 | `notify.py` | Slack 알림. 배포가 끝나 글 페이지·대표 이미지가 열릴 때까지 최대 10분 기다린 뒤 링크 미리보기(unfurl)와 함께 보냄 |
 | `trend-spec.md` | 주간 매거진 실행 지침. 조사 규칙·출처·JSON 형식은 [`slp-trend` 스킬](../../.claude/skills/slp-trend/SKILL.md) |
 | `trend-notify.py` | 매거진 JSON을 Block Kit으로 꾸며 케이스 스터디 채널(`C0B8ZBL82H4`)에 게시하고 `state/trend-history.jsonl`에 호수·주제 기록. `--dry-run`은 전송 없이 블록 출력 |
+| `seo-spec.md` | 주간 검색 리포트 실행 지침 |
+| `seo-fetch.mjs` | ego-browser로 서치어드바이저 콘솔 API(콘텐츠 노출/클릭, 최근 7일)를 읽어 `state/seo-latest.json`에 저장. 세션 만료 시 키체인 `joy-bot-naver` 계정으로 재로그인 |
+| `seo-notify.py` | 검색 리포트를 Block Kit으로 꾸며 #마케팅에 게시하고 `state/seo-history/`에 주차별 보관(🆕 키워드 비교용). `--dry-run`은 전송 없이 블록 출력 |
 | `avatar.png` | 봇 아바타 (백업용 복사본, 링크 아님) |
 
 레포에 넣지 않는 것: `state/`(실행 기록), `MEMORY.md`·`memory/`(봇이 직접 갱신), `AGENTS.md`·`CLAUDE.md`·`bot.json`(Orca가 덮어씀).
@@ -31,20 +36,24 @@
 1. Orca에서 `joy-bot` 봇을 만들고(agent: claude) 아바타로 `avatar.png` 지정.
 2. 봇 폴더에 이 폴더 파일을 링크:
    ```bash
-   for f in SOUL.md worker-spec.md precheck.sh notify.py trend-spec.md trend-notify.py; do
+   for f in SOUL.md worker-spec.md precheck.sh notify.py trend-spec.md trend-notify.py seo-spec.md seo-fetch.mjs seo-notify.py; do
      ln -sf ~/Documents/joylangcenter/tools/joy-bot/$f ~/.orca/bots/joy-bot/$f
    done
    ```
-3. Slack 토큰(조이 워크스페이스 joyalarm 앱 봇 토큰 `xoxb-...`)을 키체인에 저장:
+3. Slack 토큰(조이 워크스페이스 joyalarm 앱 봇 토큰 `xoxb-...`)과 서치어드바이저용 네이버 계정을 키체인에 저장:
    `security add-generic-password -s joy-bot-slack -a joy-bot -w '<토큰>'`
+   `security add-generic-password -s joy-bot-naver -a <네이버 아이디> -w '<비밀번호>'`
+   그리고 ego-browser에서 서치어드바이저에 한 번 로그인해 둔다("로그인 상태 유지" 체크).
 4. `~/.orca/bots/joy-bot/state/last-handled`에 마지막으로 반영한 네이버 글의 pubDate(epoch 초)를 적는다. 없으면 RSS의 글을 모두 새 글로 본다.
 5. 자동화 등록:
    - 네이버 새 글: 10분 간격, Home 대화에서 실행(`--runs-in chat`), 결과는 대화로(`--results-to chat`), precheck는 `precheck.sh`.
    - 매거진: 매주 월 09:00(Asia/Seoul), 실행마다 새 대화(`--runs-in new`), 프롬프트는 `trend-spec.md`대로 수행.
+   - 검색 리포트: 매주 월 10:00(Asia/Seoul), 실행마다 새 대화(`--runs-in new`), 프롬프트는 `seo-spec.md`대로 수행.
 6. 매거진 호수는 `state/trend-history.jsonl` 줄 수로 매기므로, 이어서 쓰려면 이 파일도 옮긴다.
 
 ## 주의
 
+- 검색 리포트가 실패하면 `state/seo-failed`가 남고, 지우기 전까지 다음 주 실행은 건너뜁니다. 네이버가 캡차·새 기기 인증을 요구하면 ego-browser에서 직접 로그인해 주세요.
 - 매거진이 실패하면 `state/trend-failed`가 남고, 지우기 전까지 다음 주 실행은 건너뜁니다.
 - 실패하면 `state/failed`가 남고, 지우기 전까지 다음 실행은 건너뜁니다. 원인 확인 후 `rm ~/.orca/bots/joy-bot/state/failed`.
 - Home 대화에 `/clear`를 자동화로 보내지 않습니다. 응답이 없어 이후 실행이 모두 막힙니다.
