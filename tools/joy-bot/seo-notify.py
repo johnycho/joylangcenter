@@ -116,10 +116,11 @@ def table(header: list, rows: list, aligns: list) -> dict:
 
 
 def chart_url(logs: list) -> str:
-    """A bar chart of daily clicks. Labels stay ASCII: the renderer has no Korean font."""
+    """A bar chart of daily clicks, each date labelled with its weekday, as in 12/01(월)."""
     config = {
         "type": "bar",
-        "data": {"labels": [f"{log['date'][4:6]}/{log['date'][6:]}" for log in logs],
+        "data": {"labels": [f"{log['date'][4:6]}/{log['date'][6:]}({WEEKDAYS[datetime.datetime.strptime(log['date'], '%Y%m%d').weekday()]})"
+                            for log in logs],
                  "datasets": [{"data": [log["clickCount"] for log in logs], "backgroundColor": "#f39c12"}]},
         "options": {"legend": {"display": False}, "layout": {"padding": {"top": 30}},
                     "scales": {"yAxes": [{"ticks": {"beginAtZero": True, "precision": 0, "fontSize": 14}}],
