@@ -162,12 +162,11 @@ def blocks_of(report: dict, insights: list) -> list:
     blocks = [
         {"type": "header", "text": {"type": "plain_text", "text": "📈 주간 네이버 검색 리포트", "emoji": True}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🗓 {span}   |   joylangcenter.com   |   PC + Mobile   |   출처: 네이버 서치어드바이저"}]},
-        {"type": "section", "fields": [
-            {"type": "mrkdwn", "text": f"*👆 검색 클릭*\n*{period['clickCount']:,}*회   {change(period.get('prevClickRatio'))}"},
-            {"type": "mrkdwn", "text": f"*👀 검색 노출*\n*{period['exposeCount']:,}*회   {change(period.get('prevExposeRatio'))}"},
-            {"type": "mrkdwn", "text": f"*🎯 평균 CTR*\n*{period['ctr']:g}%*   {change(period.get('prevCtrRatio'))}"},
-        ]},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": "증감은 직전 7일 대비"}]},
+        table(["지표", "최근 7일", "직전 7일 대비"], [
+            [text_cell("👆 검색 클릭"), bold_cell(f"{period['clickCount']:,}회"), text_cell(change(period.get("prevClickRatio")))],
+            [text_cell("👀 검색 노출"), bold_cell(f"{period['exposeCount']:,}회"), text_cell(change(period.get("prevExposeRatio")))],
+            [text_cell("🎯 평균 CTR"), bold_cell(f"{period['ctr']:g}%"), text_cell(change(period.get("prevCtrRatio")))],
+        ], ["left", "right", "right"]),
     ]
     if logs:
         blocks += [
@@ -178,6 +177,7 @@ def blocks_of(report: dict, insights: list) -> list:
         {"type": "divider"},
         {"type": "section", "text": {"type": "mrkdwn", "text": f"*🔎 검색 키워드 TOP {KEYWORDS_SHOWN}*"}},
         table(["순위", "키워드", "클릭", "노출", "CTR"], keyword_rows, ["center", "left", "right", "right", "right"]),
+        {"type": "divider"},
         {"type": "section", "text": {"type": "mrkdwn", "text": f"*📄 많이 찾은 페이지 TOP {PAGES_SHOWN}*"}},
         table(["순위", "페이지", "클릭", "노출", "CTR"], page_rows, ["center", "left", "right", "right", "right"]),
     ]
