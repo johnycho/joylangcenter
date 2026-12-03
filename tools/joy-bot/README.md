@@ -7,8 +7,8 @@
 
 ```
 10분마다 precheck.sh (RSS에 새 글?) → 워커가 worker-spec.md대로 게시글 작성·push → 배포 확인 → notify.py로 Slack 알림
-매주 월 9시 → 봇이 trend-spec.md대로 자료 조사(slp-trend 스킬) → trend-notify.py로 케이스 스터디 채널에 Block Kit 게시
-매주 월 9시 → 봇이 seo-spec.md대로 seo-fetch.mjs(ego-browser)로 서치어드바이저 7일 데이터 수집 → 포인트 작성 → seo-notify.py로 #마케팅에 게시
+매주 월 9시 → 워커가 trend-spec.md대로 자료 조사(slp-trend 스킬) → trend-notify.py로 케이스 스터디 채널에 Block Kit 게시
+매주 월 9시 → 워커가 seo-spec.md대로 seo-fetch.mjs(ego-browser)로 서치어드바이저 7일 데이터 수집 → 포인트 작성 → seo-notify.py로 #마케팅에 게시
 ```
 
 ## 파일
@@ -47,11 +47,13 @@
 4. `~/.orca/bots/joy-bot/state/last-handled`에 마지막으로 반영한 네이버 글의 pubDate(epoch 초)를 적는다. 없으면 RSS의 글을 모두 새 글로 본다.
 5. 자동화 등록:
    - 네이버 새 글: 10분 간격, Home 대화에서 실행(`--runs-in chat`), 결과는 대화로(`--results-to chat`), precheck는 `precheck.sh`.
-   - 매거진: 매주 월 09:00(Asia/Seoul), 실행마다 새 대화(`--runs-in new`), 프롬프트는 `trend-spec.md`대로 수행.
-   - 검색 리포트: 매주 월 09:00(Asia/Seoul), 실행마다 새 대화(`--runs-in new`), 프롬프트는 `seo-spec.md`대로 수행.
+   - 매거진: 매주 월 09:00(Asia/Seoul), Home 대화에서 실행(`--runs-in chat`), 프롬프트는 `trend-spec.md`를 spec으로 워커 하나를 띄움.
+   - 검색 리포트: 매주 월 09:00(Asia/Seoul), Home 대화에서 실행(`--runs-in chat`), 프롬프트는 `seo-spec.md`를 spec으로 워커 하나를 띄움.
 6. 매거진 호수는 `state/trend-history.jsonl` 줄 수로 매기므로, 이어서 쓰려면 이 파일도 옮긴다.
 
 ## 주의
+
+- 세 자동화 모두 Home Chat에서 실행되고 실제 작업은 워커가 합니다. Home Chat에는 워커의 결과 보고(`worker_done`)만 쌓이고, 작업 과정은 워커 대화에 따로 남습니다.
 
 - 검색 리포트가 실패하면 `state/seo-failed`가 남고, 지우기 전까지 다음 주 실행은 건너뜁니다. 네이버가 캡차·새 기기 인증을 요구하면 ego-browser에서 직접 로그인해 주세요.
 - 매거진이 실패하면 `state/trend-failed`가 남고, 지우기 전까지 다음 주 실행은 건너뜁니다.
