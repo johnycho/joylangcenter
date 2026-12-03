@@ -3,12 +3,12 @@
 네이버 블로그 새 글을 홈페이지 게시글로 옮기고, 결과를 Slack #마케팅 채널에 알리는 Orca 봇입니다.
 
 매주 월요일 9시에는 언어치료 최신 동향을 정리한 **📰 JOY 언어치료 매거진**을 케이스 스터디 채널에,
-10시에는 네이버 서치어드바이저 기반 **📈 주간 네이버 검색 리포트**를 #마케팅 채널에 올립니다.
+같은 시각에 네이버 서치어드바이저 기반 **📈 주간 네이버 검색 리포트**를 #마케팅 채널에 올립니다.
 
 ```
 10분마다 precheck.sh (RSS에 새 글?) → 워커가 worker-spec.md대로 게시글 작성·push → 배포 확인 → notify.py로 Slack 알림
 매주 월 9시 → 봇이 trend-spec.md대로 자료 조사(slp-trend 스킬) → trend-notify.py로 케이스 스터디 채널에 Block Kit 게시
-매주 월 10시 → 봇이 seo-spec.md대로 seo-fetch.mjs(ego-browser)로 서치어드바이저 7일 데이터 수집 → 포인트 작성 → seo-notify.py로 #마케팅에 게시
+매주 월 9시 → 봇이 seo-spec.md대로 seo-fetch.mjs(ego-browser)로 서치어드바이저 7일 데이터 수집 → 포인트 작성 → seo-notify.py로 #마케팅에 게시
 ```
 
 ## 파일
@@ -48,7 +48,7 @@
 5. 자동화 등록:
    - 네이버 새 글: 10분 간격, Home 대화에서 실행(`--runs-in chat`), 결과는 대화로(`--results-to chat`), precheck는 `precheck.sh`.
    - 매거진: 매주 월 09:00(Asia/Seoul), 실행마다 새 대화(`--runs-in new`), 프롬프트는 `trend-spec.md`대로 수행.
-   - 검색 리포트: 매주 월 10:00(Asia/Seoul), 실행마다 새 대화(`--runs-in new`), 프롬프트는 `seo-spec.md`대로 수행.
+   - 검색 리포트: 매주 월 09:00(Asia/Seoul), 실행마다 새 대화(`--runs-in new`), 프롬프트는 `seo-spec.md`대로 수행.
 6. 매거진 호수는 `state/trend-history.jsonl` 줄 수로 매기므로, 이어서 쓰려면 이 파일도 옮긴다.
 
 ## 주의
