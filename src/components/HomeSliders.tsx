@@ -51,13 +51,18 @@ export function FaqSlider({items}: {items: Faq[]}) {
     </div>
   );
 }
-type ColPost = {permalink: string; title: string; image?: string; tag: string; author: string; date: string; cats: string[]; isNew?: boolean};
+type ColPost = {permalink: string; title: string; image?: string; tag: string; author: string; date: string; cats: string[]; published: string};
+
+const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** 칼럼 미리보기 — 카테고리 클릭 시 홈에서 해당 글 카드로 필터(페이지 이동 없음) */
 export function ColumnPreview({posts, tags, counts, total}: {posts: ColPost[]; tags: {key: string; label: string}[]; counts: Record<string, number>; total: number}) {
   const [cat, setCat] = useState('all');
   const [sort, setSort] = useState<'date' | 'views'>('date');
   const [views, setViews] = useState<Record<string, number>>({});
+  // NEW(올린 지 2주 이내)는 커뮤니티 게시판과 같은 기준. 빌드 시점이 아니라 방문 시점으로 판단한다.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(Date.now()), []);
   const colgRef = useRef<HTMLDivElement>(null);
   const scrollCol = (dir: number) => {
     const el = colgRef.current;
@@ -102,7 +107,7 @@ export function ColumnPreview({posts, tags, counts, total}: {posts: ColPost[]; t
               <div className="bd">
                 <div className="tagrow">
                   <span className="tag">{p.tag}</span>
-                  {p.isNew && <span className="cnew">NEW</span>}
+                  {now !== null && now - new Date(p.published).getTime() <= TWO_WEEKS_MS && <span className="cnew">NEW</span>}
                 </div>
                 <h4>{p.title}</h4>
                 <div className="meta">

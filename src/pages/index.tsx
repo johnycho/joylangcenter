@@ -145,7 +145,6 @@ const COL_TOTAL = colPosts.length;
 const COL_COUNTS: Record<string, number> = Object.fromEntries(
   COL_TAGS.map((t) => [t.key, colPosts.filter((p) => p.metadata.tags?.some((pt) => pt.permalink.includes(t.key))).length]),
 );
-const colNewestDate = colPosts.length ? colFmt(colPosts[0].metadata.date) : '';
 const COL_ALL = colPosts.map((p) => ({
   permalink: p.metadata.permalink,
   title: p.metadata.title,
@@ -153,7 +152,7 @@ const COL_ALL = colPosts.map((p) => ({
   tag: p.metadata.tags?.[0]?.label || '',
   author: p.metadata.authors?.[0]?.name || '조이',
   date: colFmt(p.metadata.date),
-  isNew: colFmt(p.metadata.date) === colNewestDate,
+  published: p.metadata.date,
   cats: COL_TAGS.filter((t) => p.metadata.tags?.some((pt) => pt.permalink.includes(t.key))).map((t) => t.key),
 }));
 
