@@ -1023,10 +1023,21 @@ mark {
   font-size: 0.76rem;
   line-height: 1.35;
 }
-/* 이름+뱃지가 카드 폭(264px)보다 긴 검사(예: KNISE-DASP)만 글자를 살짝 줄여 다른 카드처럼 한 줄에 맞춘다 */
-.assess-card__name--long {
-  font-size: 0.72rem;
-  letter-spacing: -0.03em;
+/* 이름+뱃지가 카드 폭(264px)보다 긴 검사(예: KNISE-DASP)는 글자 크기는 그대로 두고
+   이 카드의 좌우 여백과 뱃지 간격만 줄여 다른 카드처럼 한 줄에 맞춘다 (모바일 1열은 폭이 넉넉해 그대로) */
+@media (min-width: 601px) {
+  .assess-card--long .assess-card__body {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+  }
+  .assess-card--long .assess-card__name {
+    white-space: nowrap;
+  }
+  .assess-card--long .assess-card__abbr {
+    margin-left: 0.2rem;
+    padding-left: 0.26rem;
+    padding-right: 0.26rem;
+  }
 }
 .assess-card__abbr {
   display: inline-flex;
@@ -1060,10 +1071,8 @@ mark {
   .assess-card__body {
     padding: 0.55rem 0.65rem 0.65rem;
   }
-  .assess-card__name,
-  .assess-card__name--long {
+  .assess-card__name {
     font-size: 0.88rem;
-    letter-spacing: normal;
   }
   .assess-card__abbr {
     font-size: 0.76rem;
