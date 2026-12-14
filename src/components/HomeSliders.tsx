@@ -248,10 +248,10 @@ export function PhotoSlider({images}: {images: Photo[]}) {
  *  점은 슬라이드 수와 무관하게 '최대 5개'로 고정 표시(비례 매핑). 활성은 긴 알약. */
 export function AssessSlider({items}: {items: AssessItem[]}) {
   const [idx, setIdx] = useState(0);
-  // 실제 스냅(페이지) 개수 — slidesPerView(반응형)를 반영. 데스크톱 2장이면 15장이라도 14페이지.
-  const [count, setCount] = useState(items.length);
+  // loop라 어느 카드든 맨 앞에 올 수 있어 페이지 수 = 카드 수. 위치는 복제 슬라이드를 뺀 realIndex로 본다.
+  const count = items.length;
   const swiperRef = useRef<SwiperClass | null>(null);
-  const sync = (s: SwiperClass) => {setIdx(s.activeIndex); setCount(Math.max(1, s.snapGrid?.length || s.slides.length));};
+  const sync = (s: SwiperClass) => setIdx(s.realIndex);
   const dots = Math.min(5, count);
   // 최대 5칸 윈도우: 오른쪽으로 넘길 때마다 알약이 한 칸씩 이동하고, 5칸을 넘으면 다음 묶음으로.
   // 마지막 페이지는 끝(dots-1)에 정렬되도록 winStart를 클램프.
@@ -264,11 +264,9 @@ export function AssessSlider({items}: {items: AssessItem[]}) {
         modules={[Navigation, Autoplay, A11y]}
         onSwiper={(s) => {swiperRef.current = s; sync(s);}}
         onSlideChange={(s) => sync(s)}
-        onResize={(s) => sync(s)}
-        onBreakpoint={(s) => sync(s)}
         navigation={{prevEl: '.js-assess-prev', nextEl: '.js-assess-next'}}
         grabCursor
-        rewind
+        loop
         speed={500}
         spaceBetween={18}
         slidesPerView={1}
@@ -297,7 +295,7 @@ export function AssessSlider({items}: {items: AssessItem[]}) {
             className={`fdot${i === activeDot ? ' on' : ''}`}
             aria-label={`${winStart + i + 1}번째로 이동`}
             aria-current={i === activeDot}
-            onClick={() => swiperRef.current?.slideTo(winStart + i)}
+            onClick={() => swiperRef.current?.slideToLoop(winStart + i)}
           />
         ))}
       </div>
