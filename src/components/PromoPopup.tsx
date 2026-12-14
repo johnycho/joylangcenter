@@ -8,20 +8,19 @@ const PROMO = {
   id: 'joy-news-20261210',
   until: null as string | null, // 노출 마감 시각(예: '2027-01-04T00:00:00+09:00'). null이면 기간 제한 없음
   image: '/img/blog/joy-news-20261210-1.png',
-  imageBg: '#efede8', // 데스크톱 2단에서 이미지 위아래 여백 색 (이미지 배경색)
   alt: '조이 뉴스 · 26년 12월 새로운 소식 · 박지유 선생님 환영해요',
   badge: '2027년 1월',
   title: '새 선생님 & 토요일 수업 안내',
   href: '/blog/joy-news-20261210',
   cta: '자세히 보기',
   planTitle: '조이의 새로운 소식',
-  // 요약 줄 — highlight가 있으면 빨간 강조 뱃지로 붙는다
+  // 요약 줄 — href가 있으면 value가 그 페이지 링크, highlight가 있으면 빨간 강조 뱃지로 붙는다
   rows: [
-    {label: '신규', value: '박지유 언어재활사'},
+    {label: '신규', value: '박지유 언어재활사', href: '/docs/therapist/slp-jiyu-park'},
     {label: '전문', value: '영유아 언어발달, 읽기·쓰기, 난독 중재'},
     {label: '확대', value: '한글·영어 난독 프로그램 1월 OPEN 예정'},
     {label: '토요일', value: '1월 수업', highlight: '대기 접수 중'},
-  ],
+  ] as {label: string; value: string; href?: string; highlight?: string}[],
   tableTitle: '수업 시간 (2027년 1월 4일(월)부터)',
   table: {
     head: ['구분', '수업 시간'],
@@ -97,7 +96,7 @@ export default function PromoPopup() {
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
-        <Link to={PROMO.href} onClick={close} className={styles.imageLink} style={{background: PROMO.imageBg}}>
+        <Link to={PROMO.href} onClick={close} className={styles.imageLink}>
           <img src={PROMO.image} alt={PROMO.alt} className={styles.image} />
         </Link>
         <div className={styles.body}>
@@ -110,7 +109,11 @@ export default function PromoPopup() {
             {PROMO.rows.map((row) => (
               <div key={row.label} className={styles.planRow}>
                 <span className={styles.planLabel}>{row.label}</span>
-                <span>{row.value}</span>
+                {row.href ? (
+                  <Link to={row.href} onClick={close} className={styles.rowLink}>{row.value}</Link>
+                ) : (
+                  <span>{row.value}</span>
+                )}
                 {row.highlight && <span className={styles.highlight}>{row.highlight}</span>}
               </div>
             ))}

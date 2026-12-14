@@ -122,6 +122,18 @@
   background: var(--ifm-background-surface-color, #fff);
   font-size: 0.78rem;
 }
+/* 요약 줄의 링크 (예: 선생님 소개 페이지) */
+.rowLink {
+  color: var(--ifm-color-primary-darker);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rowLink:hover {
+  color: var(--ifm-color-primary-darkest);
+}
+[data-theme='dark'] .rowLink {
+  color: var(--ifm-color-primary);
+}
 /* 강조 뱃지 (선착순, 접수 중 등) */
 .highlight {
   padding: 2px 10px;
@@ -220,12 +232,18 @@
 @media (min-width: 768px) {
   .popup {
     display: grid;
-    grid-template-columns: 380px 1fr;
-    max-width: 780px;
+    grid-template-columns: 400px 1fr;
+    max-width: 800px;
   }
+  /* 이미지가 팝업 모서리에 붙지 않도록 둘레에 여백을 두고 카드처럼 띄운다 */
   .imageLink {
     display: flex;
     align-items: center;
+    padding: 20px 0 20px 20px;
+  }
+  .image {
+    border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   }
   /* 노트북 화면(보이는 높이 ~650px)에서도 스크롤이 생기지 않도록 세로 여백을 줄인다 */
   .body {
