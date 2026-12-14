@@ -88,6 +88,7 @@
 }
 .title {
   font-size: 1.2rem;
+  font-weight: 800;
 }
 .plan {
   width: 100%;
@@ -101,7 +102,7 @@
   display: block;
   margin-bottom: 8px;
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 800; /* 나눔스퀘어라운드는 700이 얇게 보여 ExtraBold */
   color: var(--ifm-color-primary-darker);
 }
 [data-theme='dark'] .planTitle {
