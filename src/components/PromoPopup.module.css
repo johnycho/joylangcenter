@@ -125,11 +125,11 @@
 /* 요약 줄의 링크 (예: 선생님 소개 페이지) */
 .rowLink {
   color: var(--ifm-color-primary-darker);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 .rowLink:hover {
   color: var(--ifm-color-primary-darkest);
+  text-decoration: none;
 }
 [data-theme='dark'] .rowLink {
   color: var(--ifm-color-primary);
