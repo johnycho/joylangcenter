@@ -10,7 +10,7 @@ const PROMO = {
   image: '/img/blog/joy-news-20261210-1.png',
   alt: '조이 뉴스 · 26년 12월 새로운 소식 · 박지유 선생님 환영해요',
   badge: '2027년 1월',
-  title: '새 선생님 & 토요일 수업 안내',
+  title: '신규 선생님 & 토요일 수업 안내',
   href: '/blog/joy-news-20261210',
   cta: '자세히 보기',
   planTitle: '조이의 새로운 소식',
