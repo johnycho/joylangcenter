@@ -123,13 +123,25 @@
   font-size: 0.78rem;
 }
 /* 요약 줄의 링크 (예: 선생님 소개 페이지) */
+/* 형광펜 밑줄(글자 아래쪽 반투명 띠) + 끝에 작은 별 */
 .rowLink {
   color: var(--ifm-color-primary-darker);
   text-decoration: none;
+  background: linear-gradient(transparent 62%, rgba(243, 156, 18, 0.28) 62%);
+  transition: background 0.2s ease;
+}
+.rowLink::after {
+  content: '✦';
+  display: inline-block;
+  margin-left: 3px;
+  color: #f5b301;
+  font-size: 0.75em;
+  vertical-align: top;
 }
 .rowLink:hover {
   color: var(--ifm-color-primary-darkest);
   text-decoration: none;
+  background: linear-gradient(transparent 50%, rgba(243, 156, 18, 0.42) 50%);
 }
 [data-theme='dark'] .rowLink {
   color: var(--ifm-color-primary);
