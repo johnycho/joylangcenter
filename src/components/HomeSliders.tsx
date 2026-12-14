@@ -245,18 +245,28 @@ export function PhotoSlider({images}: {images: Photo[]}) {
 }
 
 /** 가로 카드 슬라이더 — 정확한 평가 섹션 (이미지 상단 카드, ‹ › + 점, 모바일 peek)
- *  점은 슬라이드 수와 무관하게 '최대 5개'로 고정 표시(비례 매핑). 활성은 긴 알약. */
+ *  점은 슬라이드 수와 무관하게 '최대 5개'로 고정 표시하고 넘긴 칸 수만큼 순환한다. 활성은 긴 알약. */
 export function AssessSlider({items}: {items: AssessItem[]}) {
   const [idx, setIdx] = useState(0);
-  // loop라 어느 카드든 맨 앞에 올 수 있어 페이지 수 = 카드 수. 위치는 복제 슬라이드를 뺀 realIndex로 본다.
+  // 지금까지 넘긴 칸 수(뒤로 넘기면 감소). 점은 이 값을 기준으로 돌아서, 카드 수가 5의 배수가 아니어도
+  // 넘길 때마다 항상 한 칸씩 이동하고 마지막→처음도 다른 칸과 똑같이 이어진다.
+  const [step, setStep] = useState(0);
   const count = items.length;
   const swiperRef = useRef<SwiperClass | null>(null);
-  const sync = (s: SwiperClass) => setIdx(s.realIndex);
+  const prevRef = useRef(0);
+  const sync = (s: SwiperClass) => {
+    // loop라 마지막→처음은 +1, 처음→마지막은 -1로 본다(가까운 쪽 방향).
+    let delta = s.realIndex - prevRef.current;
+    if (delta > count / 2) delta -= count;
+    if (delta < -count / 2) delta += count;
+    prevRef.current = s.realIndex;
+    setIdx(s.realIndex);
+    setStep((v) => v + delta);
+  };
   const dots = Math.min(5, count);
-  // 최대 5칸 윈도우: 오른쪽으로 넘길 때마다 알약이 한 칸씩 이동하고, 5칸을 넘으면 다음 묶음으로.
-  // 마지막 페이지는 끝(dots-1)에 정렬되도록 winStart를 클램프.
-  const winStart = Math.min(Math.floor(idx / dots) * dots, Math.max(0, count - dots));
-  const activeDot = idx - winStart;
+  const activeDot = ((step % dots) + dots) % dots;
+  // 점 i를 누르면 지금 위치에서 (i - activeDot)칸 떨어진 카드로 간다.
+  const target = (i: number) => (idx + i - activeDot + count) % count;
   return (
     <div className="acar jhAssess2">
       <button className="navb l js-assess-prev" aria-label="이전 검사">‹</button>
@@ -293,9 +303,9 @@ export function AssessSlider({items}: {items: AssessItem[]}) {
             key={i}
             type="button"
             className={`fdot${i === activeDot ? ' on' : ''}`}
-            aria-label={`${winStart + i + 1}번째로 이동`}
+            aria-label={`${target(i) + 1}번째로 이동`}
             aria-current={i === activeDot}
-            onClick={() => swiperRef.current?.slideToLoop(winStart + i)}
+            onClick={() => swiperRef.current?.slideToLoop(target(i))}
           />
         ))}
       </div>
