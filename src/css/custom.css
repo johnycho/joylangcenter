@@ -1023,6 +1023,11 @@ mark {
   font-size: 0.76rem;
   line-height: 1.35;
 }
+/* 이름+뱃지가 카드 폭(264px)보다 긴 검사(예: KNISE-DASP)만 글자를 살짝 줄여 다른 카드처럼 한 줄에 맞춘다 */
+.assess-card__name--long {
+  font-size: 0.72rem;
+  letter-spacing: -0.03em;
+}
 .assess-card__abbr {
   display: inline-flex;
   align-items: center;
@@ -1055,8 +1060,10 @@ mark {
   .assess-card__body {
     padding: 0.55rem 0.65rem 0.65rem;
   }
-  .assess-card__name {
+  .assess-card__name,
+  .assess-card__name--long {
     font-size: 0.88rem;
+    letter-spacing: normal;
   }
   .assess-card__abbr {
     font-size: 0.76rem;

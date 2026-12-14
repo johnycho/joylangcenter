@@ -67,7 +67,7 @@ const ASSESS = [
   {img: '/img/assessment/qrw.jpg', badge: 'QRW', title: '아동 간편 읽기·쓰기 검사', desc: '음운인식·읽기·쓰기를 간편하게 선별해, 5세부터 초등 저학년 아동의 읽기·쓰기 발달 수준을 빠르게 확인합니다.', to: '/docs/assessment#sec-reading'},
   {img: '/img/assessment/pfa2.jpg', badge: 'P-FA II', title: '파라다이스-유창성 검사 II', desc: '말을 더듬는 정도와 나타나는 양상을 평가해 유창성 문제(말더듬)를 진단합니다.', to: '/docs/assessment#sec-fluency'},
   {img: '/img/assessment/kcars2.jpg', badge: 'K-CARS 2', title: '아동기 자폐 평정 척도 2', desc: '사회적 상호작용·의사소통·행동 등 여러 영역을 관찰·평정해, 자폐스펙트럼의 가능성과 정도를 파악하는 데 활용합니다.', to: '/docs/assessment#sec-autism'},
-  {img: '/img/assessment/dasp.jpg', badge: 'KNISE-DASP', title: '국립특수교육원 말지각발달검사', desc: '말소리를 듣고 알아듣는 힘(말지각)을 음소·단어·문장·이야기 단계별로 확인해, 청각장애 아동의 청능훈련 계획을 세우는 데 활용합니다.', to: '/docs/assessment#sec-hearing'},
+  {img: '/img/assessment/dasp.jpg', badge: 'KNISE-DASP', title: '국립특수교육원 말지각 발달 검사', desc: '말소리를 듣고 알아듣는 힘(말지각)을 음소·단어·문장·이야기 단계별로 확인해, 청각장애 아동의 청능훈련 계획을 세우는 데 활용합니다.', to: '/docs/assessment#sec-hearing'},
 ];
 
 // 치료는 이렇게 진행돼요 (과정)
