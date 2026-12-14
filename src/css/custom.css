@@ -174,10 +174,10 @@ pre.editor-line-text span.cursor {
 [data-theme='dark'] .dropdown__link--active,
 [data-theme='dark'] .dropdown__link--active:hover { background-color: #3c3120; color: #fbb13c; }
 
-/* ── 블랙 헤더 (전 페이지 공통, 주황 로고) ───────────────
+/* ── 검정에 가까운 진한 갈색 헤더 (전 페이지 공통, 주황 로고. 로고 파일의 가장 어두운 브랜드 색 #210f01) ───────────────
    상단 바(.navbar__inner)에만 적용한다. 드롭다운 상자와 모바일 사이드바 메뉴는 밝은 바탕 그대로 */
 .navbar {
-  background: #1a1a1a;
+  background: #210f01;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
 }
 .navbar--sticky {
@@ -213,7 +213,7 @@ pre.editor-line-text span.cursor {
 }
 /* 모바일 사이드바 맨 위(로고·닫기 줄)도 헤더와 같은 색으로 */
 .navbar-sidebar__brand {
-  background: #1a1a1a;
+  background: #210f01;
   box-shadow: none;
 }
 .navbar-sidebar__close {
