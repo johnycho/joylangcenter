@@ -3,62 +3,36 @@ import Link from '@docusaurus/Link';
 import {useLocation} from '@docusaurus/router';
 import styles from './PromoPopup.module.css';
 
-// 홍보 팝업 설정 — 기간이 지나면 자동으로 뜨지 않는다. 새 홍보는 이 객체만 바꾸면 된다(id 변경 필수).
+// 홍보 팝업 설정 — until을 넣으면 그 시각 이후엔 자동으로 뜨지 않는다. 새 홍보는 이 객체만 바꾸면 된다(id 변경 필수).
 const PROMO = {
-  id: 'joyful-school-2nd-20261211',
-  until: '2026-12-12T00:00:00+09:00', // 이 시각 전까지만 노출 (2차 설명회 당일까지)
-  image: '/img/blog/joy-notice-20261123-1.png',
-  alt: '조이풀 학교 2차 설명회 안내 · 2026년 12월 11일(금) 오전 11시 · 조이 언어발달센터',
-  badge: '모집중',
-  title: '조이풀 학교 2차 설명회',
-  href: '/blog/joy-notice-20261123',
+  id: 'joy-news-20261210',
+  until: null as string | null, // 노출 마감 시각(예: '2027-01-04T00:00:00+09:00'). null이면 기간 제한 없음
+  image: '/img/blog/joy-news-20261210-1.png',
+  imageBg: '#efede8', // 데스크톱 2단에서 이미지 위아래 여백 색 (이미지 배경색)
+  alt: '조이 뉴스 · 26년 12월 새로운 소식 · 박지유 선생님 환영해요',
+  badge: '2027년 1월',
+  title: '새 선생님 & 토요일 수업 안내',
+  href: '/blog/joy-news-20261210',
   cta: '자세히 보기',
-  planTitle: '2027년 1월 운영 계획 · 각 4회기',
-  recruit: {label: '모집', value: '아동 4명 (최대 6명)', highlight: '선착순'},
-  // 회기별 날짜 — classes 순서(평일반, 주말반)와 같은 순서
-  sessions: [
-    {label: '1회기', dates: ['1/8 (금)', '1/10 (일)']},
-    {label: '2회기', dates: ['1/15 (금)', '1/17 (일)']},
-    {label: '3회기', dates: ['1/22 (금)', '1/24 (일)']},
-    {label: '4회기', dates: ['1/29 (금)', '1/31 (일)']},
+  planTitle: '조이의 새로운 소식',
+  // 요약 줄 — highlight가 있으면 빨간 강조 뱃지로 붙는다
+  rows: [
+    {label: '신규', value: '박지유 언어재활사'},
+    {label: '전문', value: '영유아 언어발달, 읽기·쓰기, 난독 중재'},
+    {label: '확대', value: '한글·영어 난독 프로그램 1월 OPEN 예정'},
+    {label: '토요일', value: '1월 수업', highlight: '대기 접수 중'},
   ],
-  // 1회기 150분 시간표 (1차 설명회 글 운영 계획 이미지 기준, 색도 원본과 맞춤). 반별 시작 시각에서 분을 누적해 시각을 계산
-  timetableTitle: '1회기 시간표 (150분)',
-  classes: [
-    {label: '평일반 (금)', start: '09:00'},
-    {label: '주말반 (일)', start: '10:00'},
-  ],
-  timetable: [
-    {label: '등교', min: 10, color: '#3f7ea6'},
-    {label: '1교시', min: 40, color: '#5f948a'},
-    {label: '쉬는시간', min: 10, color: '#4fae8a'},
-    {label: '2교시', min: 40, color: '#c98f3c'},
-    {label: '쉬는시간', min: 10, color: '#de8462'},
-    {label: '점심시간', min: 30, color: '#c06a6a'},
-    {label: '하교준비', min: 10, color: '#7f80b5'},
-  ],
+  tableTitle: '수업 시간 (2027년 1월 4일(월)부터)',
+  table: {
+    head: ['구분', '수업 시간'],
+    rows: [
+      ['화요일~금요일', '09:00~18:30'],
+      ['토요일', '09:30~15:00'],
+    ],
+  },
 };
 
 const HIDE_KEY = `joy:popup:${PROMO.id}:hideDate`; // localStorage — 오늘 하루 보지 않기
-
-// '09:00' + 분 → 'HH:MM'
-const addMin = (hhmm: string, min: number) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  const t = h * 60 + m + min;
-  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-};
-
-const totalMin = PROMO.timetable.reduce((sum, slot) => sum + slot.min, 0);
-
-// 반별 각 교시의 [시작, 끝] 시각
-const slotTimes = (start: string) => {
-  let acc = 0;
-  return PROMO.timetable.map((slot) => {
-    const range = `${addMin(start, acc)}~${addMin(start, acc + slot.min)}`;
-    acc += slot.min;
-    return range;
-  });
-};
 
 const yyyymmdd = () => {
   const d = new Date();
@@ -66,7 +40,7 @@ const yyyymmdd = () => {
 };
 
 function shouldShow(pathname: string): boolean {
-  if (Date.now() >= new Date(PROMO.until).getTime()) return false;
+  if (PROMO.until && Date.now() >= new Date(PROMO.until).getTime()) return false;
   if (pathname.replace(/\/+$/, '') === PROMO.href) return false; // 안내 글 자체에선 띄우지 않음
   try {
     if (localStorage.getItem(HIDE_KEY) === yyyymmdd()) return false;
@@ -123,7 +97,7 @@ export default function PromoPopup() {
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
-        <Link to={PROMO.href} onClick={close} className={styles.imageLink}>
+        <Link to={PROMO.href} onClick={close} className={styles.imageLink} style={{background: PROMO.imageBg}}>
           <img src={PROMO.image} alt={PROMO.alt} className={styles.image} />
         </Link>
         <div className={styles.body}>
@@ -133,59 +107,27 @@ export default function PromoPopup() {
           </div>
           <div className={styles.plan}>
             <span className={styles.planTitle}>{PROMO.planTitle}</span>
-            <div className={styles.planRow}>
-              <span className={styles.planLabel}>{PROMO.recruit.label}</span>
-              <span>{PROMO.recruit.value}</span>
-              <span className={styles.highlight}>{PROMO.recruit.highlight}</span>
-            </div>
+            {PROMO.rows.map((row) => (
+              <div key={row.label} className={styles.planRow}>
+                <span className={styles.planLabel}>{row.label}</span>
+                <span>{row.value}</span>
+                {row.highlight && <span className={styles.highlight}>{row.highlight}</span>}
+              </div>
+            ))}
+            <span className={styles.planTitle}>{PROMO.tableTitle}</span>
             <table className={styles.timetable}>
               <thead>
                 <tr>
-                  <th>회기</th>
-                  {PROMO.classes.map((c) => (
-                    <th key={c.label}>
-                      {c.label}
-                      <span className={styles.time}>{c.start}~{addMin(c.start, totalMin)}</span>
-                    </th>
+                  {PROMO.table.head.map((h) => (
+                    <th key={h}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {PROMO.sessions.map((s) => (
-                  <tr key={s.label}>
-                    <td>{s.label}</td>
-                    {s.dates.map((d, i) => (
-                      <td key={i}>{d}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <span className={styles.planTitle}>{PROMO.timetableTitle}</span>
-            <div className={styles.timeBar} aria-hidden="true">
-              {PROMO.timetable.map((slot, i) => (
-                <span key={i} style={{flexGrow: slot.min, background: slot.color}} />
-              ))}
-            </div>
-            <table className={styles.timetable}>
-              <thead>
-                <tr>
-                  <th>구분</th>
-                  {PROMO.classes.map((c) => (
-                    <th key={c.label}>{c.label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {PROMO.timetable.map((slot, i) => (
-                  <tr key={i}>
-                    <td>
-                      <span className={styles.slot} style={{background: slot.color}}>
-                        {slot.label} {slot.min}분
-                      </span>
-                    </td>
-                    {PROMO.classes.map((c) => (
-                      <td key={c.label}>{slotTimes(c.start)[i]}</td>
+                {PROMO.table.rows.map((cells) => (
+                  <tr key={cells[0]}>
+                    {cells.map((c, i) => (
+                      <td key={i}>{c}</td>
                     ))}
                   </tr>
                 ))}

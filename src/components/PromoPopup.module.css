@@ -122,7 +122,7 @@
   background: var(--ifm-background-surface-color, #fff);
   font-size: 0.78rem;
 }
-/* 선착순 강조 */
+/* 강조 뱃지 (선착순, 접수 중 등) */
 .highlight {
   padding: 2px 10px;
   border-radius: 999px;
@@ -133,24 +133,8 @@
   box-shadow: 0 2px 8px rgba(229, 72, 77, 0.35);
   animation: pulse 1.8s ease-in-out infinite;
 }
-.time {
-  display: block;
-  color: var(--ifm-color-emphasis-600);
-  font-size: 0.7rem;
-  font-weight: 400;
-}
-.timetable + .planTitle {
+.planRow + .planTitle {
   margin-top: 12px;
-}
-.timeBar {
-  display: flex;
-  height: 10px;
-  margin-bottom: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-}
-.timeBar span + span {
-  border-left: 2px solid var(--ifm-color-emphasis-100);
 }
 .timetable {
   display: table;
@@ -186,14 +170,6 @@
 }
 .timetable td:first-child {
   text-align: left;
-}
-.slot {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 700;
 }
 .cta {
   display: block;
@@ -250,7 +226,6 @@
   .imageLink {
     display: flex;
     align-items: center;
-    background: #f55352; /* 포스터 배경색 */
   }
   /* 노트북 화면(보이는 높이 ~650px)에서도 스크롤이 생기지 않도록 세로 여백을 줄인다 */
   .body {
@@ -275,10 +250,7 @@
   .timetable td {
     padding: 1px 4px;
   }
-  .timeBar {
-    margin-bottom: 4px;
-  }
-  .timetable + .planTitle {
+  .planRow + .planTitle {
     margin-top: 10px;
   }
   .footer {
