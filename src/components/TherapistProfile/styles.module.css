@@ -591,7 +591,9 @@
   }
 }
 
-/* 평가·검사 페이지: 도구 카드 박스 폭을 4개 카드 폭까지만(오른쪽 빈 공간 제거) */
+/* 평가·검사 페이지: 도구 카드 박스 폭을 4개 카드 폭까지만(오른쪽 빈 공간 제거).
+   카드(276px) 4장이 1512px 화면 본문 폭(1180px)에 들어가도록 박스 안쪽 여백을 조금 줄인다 */
 :global(html.docs-doc-id-assessment) .sectionBody {
-  max-width: 1150px;
+  max-width: 1180px;
+  padding: 1rem;
 }

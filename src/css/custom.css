@@ -982,7 +982,8 @@ mark {
 /* 평가·검사 페이지: 검사 도구 그리드 카드 (이미지 상 + 설명 하, 컴팩트) */
 .assess-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 264px);
+  /* 4장이 한 줄에 들어가는 최대 폭. 가장 긴 이름+뱃지(KNISE-DASP)도 한 줄에 맞도록 정함 */
+  grid-template-columns: repeat(auto-fill, 276px);
   justify-content: start;
   gap: 0.85rem;
   margin-top: 1.15rem;
@@ -1014,7 +1015,7 @@ mark {
 }
 .assess-card__body {
   flex: none;
-  padding: 0.6rem 0.7rem 0.75rem;
+  padding: 0.6rem 0.6rem 0.75rem;
 }
 .assess-card__name {
   margin: 0 0 0.3rem;
@@ -1022,22 +1023,6 @@ mark {
   color: #3a3a3a;
   font-size: 0.76rem;
   line-height: 1.35;
-}
-/* 이름+뱃지가 카드 폭(264px)보다 긴 검사(예: KNISE-DASP)는 글자 크기는 그대로 두고
-   이 카드의 좌우 여백과 뱃지 간격만 줄여 다른 카드처럼 한 줄에 맞춘다 (모바일 1열은 폭이 넉넉해 그대로) */
-@media (min-width: 601px) {
-  .assess-card--long .assess-card__body {
-    padding-left: 0.4rem;
-    padding-right: 0.4rem;
-  }
-  .assess-card--long .assess-card__name {
-    white-space: nowrap;
-  }
-  .assess-card--long .assess-card__abbr {
-    margin-left: 0.2rem;
-    padding-left: 0.26rem;
-    padding-right: 0.26rem;
-  }
 }
 .assess-card__abbr {
   display: inline-flex;
