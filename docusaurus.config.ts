@@ -139,7 +139,7 @@ const config: Config = {
       // title: '조이 언어발달센터',
       logo: {
         alt: '조이 언어발달센터, 원주 언어치료센터, 원주 언어재활센터, 원주 언어발달센터',
-        src: 'img/logo-joy.png',
+        src: 'img/logo-joy-dark.png', // 어두운 헤더용 주황 로고 (로고 원본에서 새로 뽑은 선명한 판)
       },
       items: [
         {

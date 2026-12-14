@@ -890,3 +890,16 @@
 .joyHome .jhAssess2 .jhFixedDots{display:flex;gap:8px;justify-content:center;align-items:center;}
 .joyHome .jhFixedDots .fdot{width:8px;height:8px;border-radius:50%;background:#e7d9c4;border:none;padding:0;cursor:pointer;appearance:none;transition:width .2s ease, background .2s ease;}
 .joyHome .jhFixedDots .fdot.on{width:22px;border-radius:5px;background:var(--orange);}
+
+/* 찾아가는 지역: 왼쪽 문구 · 오른쪽 대한민국 지도 (배경색은 맨 아래 '섹션 배경'에서) */
+.joyHome .area2{display:grid;grid-template-columns:.8fr 1fr;gap:20px;align-items:center;}
+.joyHome .area2 .lead{white-space:nowrap;}
+@media (max-width:820px){
+  .joyHome .area2{grid-template-columns:1fr;gap:18px;}
+}
+
+/* ── 브랜드 색 ─────────────────────────────────────────────
+   로고 파일에서 뽑은 색: 노랑 #ffca40, 주황 #ffa943, 갈색 #442206.
+   진한 섹션 바탕과 그 위 강조색을 이 값으로 맞춘다 (글자용 주황 --orange 는 읽기 쉽게 조금 진한 기존 값 유지) */
+.joyHome{--orange2:#ffca40;--deep:#442206;--deep2:#5a3211;--brand-orange:#ffa943;}
+/* 밝은 섹션 배경은 위쪽의 원래 값(흰색·피치 번갈아) 그대로 둔다 */

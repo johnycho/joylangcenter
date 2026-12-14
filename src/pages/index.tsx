@@ -6,6 +6,7 @@ import styles from './index.module.css';
 import '@site/src/css/home-concept.css';
 import BannerSlider from '@site/src/components/BannerSlider';
 import NaverMap from '@site/src/components/NaverMap';
+import ServiceAreaMap from '@site/src/components/ServiceAreaMap';
 import {PhotoSlider, AssessSlider, CrewSlider, SpaceSection, ColumnPreview, FaqSlider} from '@site/src/components/HomeSliders';
 import blogArchive from '@generated/docusaurus-plugin-content-blog/default/p/blog-archive-f05.json';
 
@@ -369,6 +370,16 @@ export default function Home(): ReactNode {
               </div>
             </div>
             <ColumnPreview posts={COL_ALL} tags={COL_TAGS} counts={COL_COUNTS} total={COL_TOTAL} />
+          </div></section>
+
+          {/* 찾아가는 지역 */}
+          <section className="sec deep area"><div className="wrap">
+            <div className="area2">
+              <div>
+                <SectionHead eyebrow="SERVICE AREA" title={<>원주 전 지역부터<br />인근 8개 시·군까지</>} sub="센터에 오기 어려운 곳은 선생님이 직접 찾아갑니다." />
+              </div>
+              <ServiceAreaMap />
+            </div>
           </div></section>
 
         {/* 오시는 길 */}
