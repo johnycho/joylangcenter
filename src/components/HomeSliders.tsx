@@ -149,7 +149,7 @@ export function SpaceSection({rooms}: {rooms: Room[]}) {
           onSlideChange={(s) => setActive(s.realIndex)}
           navigation
           pagination={{clickable: true}}
-          rewind
+          loop
           grabCursor
           speed={500}
           autoplay={{delay: 4200, disableOnInteraction: false, pauseOnMouseEnter: true}}>

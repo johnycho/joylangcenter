@@ -307,6 +307,7 @@ export default function Home(): ReactNode {
           <section className="sec rec"><div className="wrap">
             <SectionHead eyebrow="TRACK RECORD" title="현장과 학계가 함께하는 조이" sub="학회·연구·지역 현장에서 차곡차곡 쌓아온 전문성의 기록이에요." />
             <div className="rec2">
+              <div className="recpic"><PhotoSlider images={RECORD_PHOTOS} /></div>
               <div className="reclist">
                 {RECORDS.map((r) => (
                   <div key={r.b} className="recitem">
@@ -315,7 +316,6 @@ export default function Home(): ReactNode {
                   </div>
                 ))}
               </div>
-              <div className="recpic"><PhotoSlider images={RECORD_PHOTOS} /></div>
             </div>
           </div></section>
 
