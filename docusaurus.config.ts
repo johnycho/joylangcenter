@@ -29,7 +29,10 @@ const config: Config = {
   onBrokenAnchors: 'ignore',
 
   // 전 페이지 공통 스크롤 진입 애니메이션
-  clientModules: [require.resolve('./src/clientModules/scrollReveal.ts')],
+  clientModules: [
+    require.resolve('./src/clientModules/scrollReveal.ts'),
+    require.resolve('./src/clientModules/assessHighlight.ts'),
+  ],
 
   // Even if you don't use internationalization, you can use this field to set
   // useful metadata like html lang. For example, if your site is Chinese, you
