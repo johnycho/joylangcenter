@@ -20,6 +20,17 @@
     └── check-git-account.sh · 커밋·푸시 시 johnycho 계정인지 검증(PreToolUse)
 ```
 
+Codex 세션도 같은 규칙을 쓴다(차이는 루트 `CLAUDE.md` 의 "에이전트별 차이").
+```
+AGENTS.md                  → CLAUDE.md 링크 (Codex 지침)
+.agents/skills/<이름>      → .claude/skills/<이름> 링크 (Codex skill, `$<이름>`)
+.agents/wiki               → .claude/wiki 링크 (skill 본문의 상대 경로가 Codex 에서도 맞도록)
+.codex/hooks.json          ← Codex hook 등록 (이벤트마다 브리지 하나)
+.codex/hooks/claude-bridge.sh·.py ← .claude/settings.json 의 훅을 Codex 입력·출력에 맞춰 그대로 실행
+.codex/hooks/claude-bridge.test.py ← 두 에이전트의 훅 결과가 같은지 확인
+```
+skill 을 새로 만들면 `.agents/skills/` 에 같은 이름의 링크도 만든다(`ln -s ../../.claude/skills/<이름> .agents/skills/<이름>`).
+
 ## 사용
 - **게시글 작성**: `/blog-post` 스킬 호출 또는 "게시글 작성해줘" → skill이 wiki 규칙을 따름.
 - **규칙 확인/수정**: `wiki/` 문서를 본다. 규칙이 바뀌면 wiki를 갱신하고, 절차가 바뀌면 skill을, 자동화가 바뀌면 hook을 수정.

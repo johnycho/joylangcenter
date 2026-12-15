@@ -1,0 +1,40 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null)\"; [ -f \"$d/.codex/hooks/claude-bridge.sh\" ] || { cat >/dev/null; exit 0; }; exec bash \"$d/.codex/hooks/claude-bridge.sh\" PreToolUse",
+            "timeout": 120,
+            "statusMessage": "joylangcenter 규칙 검사"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null)\"; [ -f \"$d/.codex/hooks/claude-bridge.sh\" ] || { cat >/dev/null; exit 0; }; exec bash \"$d/.codex/hooks/claude-bridge.sh\" PostToolUse",
+            "timeout": 120,
+            "statusMessage": "joylangcenter 규칙 후처리"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null)\"; [ -f \"$d/.codex/hooks/claude-bridge.sh\" ] || { cat >/dev/null; exit 0; }; exec bash \"$d/.codex/hooks/claude-bridge.sh\" UserPromptSubmit",
+            "timeout": 60,
+            "statusMessage": "joylangcenter 규칙 검사"
+          }
+        ]
+      }
+    ]
+  }
+}
