@@ -13,7 +13,7 @@
 3. (권장) 원복:  `gh auth switch --user johny-cho`
 
 ## 자동 검증 (hook)
-- `.claude/hooks/check-git-account.sh` (PreToolUse·Bash)
+- `.ai-agent-common/hooks/check-git-account.sh` (PreToolUse·Bash)
 - `git push` / `git commit` 실행 시 gh 활성 계정이 `johnycho`가 아니면 **차단**하고 전환을 안내한다.
 - 그 외 명령에는 영향 없음.
 

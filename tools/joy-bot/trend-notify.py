@@ -4,7 +4,7 @@
 Usage:
   trend-notify.py [--dry-run] < issue.json
 
-The issue JSON format is described in .claude/skills/slp-trend/SKILL.md. --dry-run prints the blocks instead of
+The issue JSON format is described in .ai-agent-common/skills/slp-trend/SKILL.md. --dry-run prints the blocks instead of
 posting. After a successful post the issue is appended to state/trend-history.jsonl, which numbers the issues
 (Vol.N) and lets the next run avoid repeating a topic.
 

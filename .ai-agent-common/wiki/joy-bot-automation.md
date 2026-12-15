@@ -15,7 +15,7 @@
 | `tools/joy-bot/<name>-spec.md` | 워커 지침. 섹션: 시작 확인 → 작업 → 전송 → 실패 처리 → 금지 → worker_done 보고 |
 | `tools/joy-bot/<name>-notify.py` | Slack 전송(Block Kit). `--dry-run` 필수, 전송 성공 후 `state/`에 기록 |
 | `tools/joy-bot/<name>-fetch.*` | (필요 시) 데이터 수집 스크립트 |
-| 자료 조사·작성 규칙이 긴 경우 | `.claude/skills/<name>/SKILL.md`로 분리(예: `slp-trend`) |
+| 자료 조사·작성 규칙이 긴 경우 | `.ai-agent-common/skills/<name>/SKILL.md`로 분리(예: `slp-trend`) |
 
 - 위 파일은 레포가 원본이고, 봇 폴더(`~/.orca/bots/joy-bot/`)에는 심볼릭 링크로 건다.
 - 새 자동화를 넣으면 `tools/joy-bot/SOUL.md`의 허용 범위, `tools/joy-bot/README.md`의 파일 표·복구 절차를 함께 고친다.

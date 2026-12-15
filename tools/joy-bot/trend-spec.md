@@ -9,7 +9,7 @@
 
 ## 2. 매거진 만들기
 
-- `/Users/hyeonjun.cho/Documents/joylangcenter/.claude/skills/slp-trend/SKILL.md`를 읽고 그 원칙·출처·절차·JSON 형식을 그대로 따른다.
+- `/Users/hyeonjun.cho/Documents/joylangcenter/.ai-agent-common/skills/slp-trend/SKILL.md`를 읽고 그 원칙·출처·절차·JSON 형식을 그대로 따른다.
 - 주제는 스스로 고른다(지난 호 기록 `STATE/trend-history.jsonl` 참고, 중복·같은 분야 연속 피하기).
 - 근거 논문은 반드시 직접 열어 서지를 확인한 것만 쓴다. 확인된 근거가 2편 미만이면 다른 주제로 바꾼다. 세 주제를 시도해도 안 되면 실패 처리.
 - JSON은 `STATE/trend-issue.json`에 저장한다.

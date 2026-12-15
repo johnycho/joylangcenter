@@ -1,1 +1,1 @@
-CLAUDE.md
+.ai-agent-common/RULES.md

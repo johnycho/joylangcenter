@@ -11,7 +11,7 @@
 
 ## 2. 게시글 작성
 
-- `.claude/skills/blog-post/SKILL.md`와 `.claude/wiki/blog-authoring.md`를 읽고 그 절차·규칙을 그대로 따른다.
+- `.ai-agent-common/skills/blog-post/SKILL.md`와 `.ai-agent-common/wiki/blog-authoring.md`를 읽고 그 절차·규칙을 그대로 따른다.
 - 대상: 네이버 RSS(`https://rss.blog.naver.com/joylangcenter.xml`)에서 pubDate가 `STATE/last-handled`(epoch 초)보다 새로운 글 전부. 홈페이지에 이미 같은 제목의 글이 있으면 건너뛴다.
 - 작성자 질문 단계 대신 `authors: [ dayea-lee ]`로 고정한다.
 - `npm run build`가 통과해야 한다. 실패하면 커밋하지 말고 4번 실패 처리.

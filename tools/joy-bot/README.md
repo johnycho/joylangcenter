@@ -11,7 +11,7 @@
 매주 월 9시 → 워커가 seo-spec.md대로 seo-fetch.mjs(ego-browser)로 서치어드바이저 7일 데이터 수집 → 포인트 작성 → seo-notify.py로 #마케팅에 게시
 ```
 
-새 자동화를 추가할 때는 [joy-bot 자동화 규칙](../../.claude/wiki/joy-bot-automation.md)을 따릅니다.
+새 자동화를 추가할 때는 [joy-bot 자동화 규칙](../../.ai-agent-common/wiki/joy-bot-automation.md)을 따릅니다.
 
 ## 파일
 
@@ -24,7 +24,7 @@
 | `worker-spec.md` | 워커 지침(게시글 작성 → 커밋·push → 알림) |
 | `precheck.sh` | 예약 실행 전 셸 확인. 새 글이 없거나 실행 중·실패 상태면 건너뜀 |
 | `notify.py` | Slack 알림. 배포가 끝나 글 페이지·대표 이미지가 열릴 때까지 최대 10분 기다린 뒤 링크 미리보기(unfurl)와 함께 보냄 |
-| `trend-spec.md` | 주간 매거진 실행 지침. 조사 규칙·출처·JSON 형식은 [`slp-trend` 스킬](../../.claude/skills/slp-trend/SKILL.md) |
+| `trend-spec.md` | 주간 매거진 실행 지침. 조사 규칙·출처·JSON 형식은 [`slp-trend` 스킬](../../.ai-agent-common/skills/slp-trend/SKILL.md) |
 | `trend-notify.py` | 매거진 JSON을 Block Kit으로 꾸며 케이스 스터디 채널(`C0B8ZBL82H4`)에 게시하고 `state/trend-history.jsonl`에 호수·주제 기록. `--dry-run`은 전송 없이 블록 출력 |
 | `seo-spec.md` | 주간 검색 리포트 실행 지침 |
 | `seo-fetch.mjs` | ego-browser로 서치어드바이저 콘솔 API(콘텐츠 노출/클릭, 최근 7일)를 읽어 `state/seo-latest.json`에 저장. 세션 만료 시 키체인 `joy-bot-naver` 계정으로 재로그인 |
