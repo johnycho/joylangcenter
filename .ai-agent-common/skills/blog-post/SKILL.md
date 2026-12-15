@@ -5,7 +5,7 @@ description: 네이버 블로그(blog.naver.com/joylangcenter) 글을 홈페이�
 
 # 게시글 작성 스킬 (네이버 블로그 → 홈페이지 .mdx)
 
-상세 규칙은 반드시 [../../wiki/blog-authoring.md](../../wiki/blog-authoring.md)를 먼저 읽고 그대로 따른다. 아래는 실행 절차 요약이다.
+상세 규칙은 반드시 [.ai-agent-common/wiki/blog-authoring.md](.ai-agent-common/wiki/blog-authoring.md)를 먼저 읽고 그대로 따른다. 아래는 실행 절차 요약이다.
 
 ## 절차
 
@@ -36,4 +36,4 @@ description: 네이버 블로그(blog.naver.com/joylangcenter) 글을 홈페이�
 7. **반영**: `.mdx` 하나만 추가하면 커뮤니티 게시판·블로그·홈 미리보기에 자동 노출.
 
 ## 커밋
-- 커밋·푸시는 [git 계정 정책](../../wiki/git-account.md)에 따라 **johnycho** 계정으로 (`gh auth switch --user johnycho`). hook이 자동 검증한다.
+- 커밋·푸시는 [git 계정 정책](.ai-agent-common/wiki/git-account.md)에 따라 **johnycho** 계정으로 (`gh auth switch --user johnycho`). hook이 자동 검증한다.

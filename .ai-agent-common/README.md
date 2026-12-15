@@ -25,13 +25,12 @@
 CLAUDE.md · AGENTS.md      → .ai-agent-common/RULES.md 링크 (Claude Code · Codex 지침)
 .claude/settings.json      ← Claude Code hook 등록 (실행 대상은 .ai-agent-common/hooks/)
 .claude/skills             → .ai-agent-common/skills 링크 (Claude Code skill, `/<이름>`)
-.claude/hooks · .claude/wiki → 옛 경로 호환 링크 (열려 있는 세션·옛 문서용, 나중에 지워도 된다)
 .agents/skills             → .ai-agent-common/skills 링크 (Codex skill, `$<이름>`)
-.agents/wiki               → .ai-agent-common/wiki 링크 (skill 본문의 상대 경로가 Codex 에서도 맞도록)
 .codex/hooks.json          ← Codex hook 등록 (이벤트마다 브리지 하나)
 .codex/hooks/claude-bridge.sh·.py ← .claude/settings.json 에 등록된 훅을 Codex 입력·출력에 맞춰 그대로 실행
 .codex/hooks/claude-bridge.test.py ← 두 에이전트의 훅 결과가 같은지 확인
 ```
+skill 본문의 경로는 레포 루트 기준이다(`.claude/skills`·`.agents/skills` 링크를 거쳐 읽어도 그대로 맞도록 `../../` 상대 경로를 쓰지 않는다).
 에이전트별 차이는 [RULES.md](RULES.md) 의 "에이전트별 차이" 절을 본다.
 
 ## 사용

@@ -5,7 +5,7 @@ description: Cusdis→Slack 중계 함수(tools/joyutils)를 Vercel 프로덕션
 
 # Vercel relay 배포 스킬 (tools/joyutils)
 
-배포 정책은 반드시 [../../wiki/vercel-deploy.md](../../wiki/vercel-deploy.md)를 따른다.
+배포 정책은 반드시 [.ai-agent-common/wiki/vercel-deploy.md](.ai-agent-common/wiki/vercel-deploy.md)를 따른다.
 아래는 실행 절차다.
 
 ## 절차
