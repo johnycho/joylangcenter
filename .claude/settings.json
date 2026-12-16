@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.ai-agent-common/hooks/check-git-account.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/run-check.sh\" check-git-account"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.ai-agent-common/hooks/restore-git-account.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/run-check.sh\" restore-git-account"
           }
         ]
       }

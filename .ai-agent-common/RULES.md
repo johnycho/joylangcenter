@@ -5,7 +5,7 @@
 조이 언어발달센터 홈페이지 (Docusaurus). 커뮤니티 글은 `blog/*.mdx`로 작성하며, 파일 하나만 추가하면 커뮤니티 게시판 · 블로그 · 홈 미리보기에 자동 반영된다.
 
 ## 규칙은 `.ai-agent-common/` 에서 관리한다
-작업 규칙은 **wiki(참조) · skill(절차) · hook(자동 검증)** 으로 분리되어 [`.ai-agent-common/`](.ai-agent-common/README.md) 에 중앙 관리된다. Claude Code·Codex 가 같은 원본을 쓰고, `.claude/`·`.codex/`·`.agents/` 에는 에이전트별 등록 파일과 이 폴더로 가는 링크만 둔다. 색인: [`.ai-agent-common/README.md`](.ai-agent-common/README.md)
+작업 규칙은 **wiki(참조) · skill(절차) · hook(자동 검증)** 으로 분리되어 [`.ai-agent-common/`](.ai-agent-common/README.md) 에 중앙 관리된다. Claude Code·Codex 가 같은 원본을 쓰고, `.claude/`·`.codex/`·`.agents/` 에는 그 에이전트 전용인 것(등록 파일, 훅 입출력 변환 어댑터)과 이 폴더로 가는 링크만 둔다. 색인: [`.ai-agent-common/README.md`](.ai-agent-common/README.md)
 
 - **게시글(.mdx) 작성 규칙** → [`.ai-agent-common/wiki/blog-authoring.md`](.ai-agent-common/wiki/blog-authoring.md)
   - 절차/스킬 → [`.ai-agent-common/skills/blog-post/SKILL.md`](.ai-agent-common/skills/blog-post/SKILL.md) (또는 `/blog-post`)
@@ -26,9 +26,9 @@
 | skill 호출 | `/blog-post` (`.claude/skills` — `.ai-agent-common/skills` 링크) | `$blog-post` (`.agents/skills` — 같은 폴더로 가는 링크). 본문의 `/<이름>` 은 `$<이름>` 으로 읽는다 |
 | 사용자 확인·선택 | `AskUserQuestion` 선택지 창 | 번호 선택지를 텍스트로 제시하고 번호로 답받는다 (`1. <안> (추천)` `2. <안>` …) |
 | 명령 실행 확인 창 | 훅의 `ask` | `.codex/rules/*.rules` 의 `prompt` 규칙. 규칙이 알아보지 못하는 형태(묶은 명령 등)는 훅이 막고 단독 명령으로 다시 실행하라고 안내한다 |
-| hook 등록 | `.claude/settings.json` → `.ai-agent-common/hooks/*.sh` | `.codex/hooks.json` → `.codex/hooks/claude-bridge.sh` 가 `.claude/settings.json` 에 등록된 훅(같은 `.ai-agent-common/hooks/*.sh`)을 그대로 실행한다. 처음 한 번 `/hooks` 에서 신뢰해야 동작한다 |
+| hook 등록 | `.claude/settings.json` → `.claude/hooks/run-check.sh <검사>` → `.ai-agent-common/hooks/<검사>.sh` | `.codex/hooks.json` → `.codex/hooks/run-check.sh` 가 `.claude/settings.json` 에 등록된 검사(같은 `.ai-agent-common/hooks/<검사>.sh`)를 같은 순서로 실행한다. 처음 한 번 `/hooks` 에서 신뢰해야 동작한다 |
 
-- hook 을 추가·변경할 때는 `.ai-agent-common/hooks/` 의 스크립트와 `.claude/settings.json` 등록만 고친다(Codex 쪽은 브리지가 따라간다). 고친 뒤 `python3 .codex/hooks/claude-bridge.test.py` 로 두 에이전트의 결과가 같은지 확인한다.
+- hook 을 추가·변경할 때는 `.ai-agent-common/hooks/` 의 검사 스크립트(에이전트 무관 약속은 [README](README.md) 의 "검사 스크립트 약속")와 `.claude/settings.json` 등록만 고친다(Codex 쪽은 어댑터가 같은 등록을 따라간다). 고친 뒤 `python3 .codex/hooks/run-check.test.py` 로 두 에이전트의 결과가 같은지 확인한다(어댑터를 고쳤으면 `--before HEAD` 를 붙여 전후도 비교).
 - skill·wiki 를 추가할 때는 `.ai-agent-common/skills/<이름>/`·`.ai-agent-common/wiki/` 에만 만든다(에이전트 폴더는 폴더째 링크라 따로 할 일이 없다).
 - 하위 에이전트·worker 는 지금 세션의 에이전트를 따른다(Codex 세션이면 codex, Claude 세션이면 claude). joy-bot 정기 자동화는 wiki 에 적힌 에이전트 그대로 둔다.
 

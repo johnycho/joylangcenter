@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# PostToolUse(Bash) hook
+# 검사: 셸 명령 실행 후(post_tool)
 # joylangcenter 저장소는 johnycho 계정으로 커밋/푸시하지만, 머신 기본은 johny-cho 다.
 # git push / git commit 이 끝나면 gh 활성 계정을 머신 기본(johny-cho)으로 자동 원복한다.
 # (그 외 명령에는 영향 없음)
+#
+# 입력·결과 약속은 README.md 의 "검사 스크립트 약속" — 에이전트 훅 형식은 .claude/hooks·.codex/hooks 어댑터가 바꾼다.
 
-input=$(cat)
+[ "${HOOK_TOOL:-}" = shell ] || exit 0
 
 # git push / git commit 이 아니면 즉시 통과 (빠른 경로)
-printf '%s' "$input" | grep -Eq 'git[[:space:]]+(push|commit)' || exit 0
+printf '%s' "${HOOK_CMD:-}" | grep -Eq 'git[[:space:]]+(push|commit)' || exit 0
 
 # 현재 gh 활성 계정 파싱 (로컬 상태만 사용)
 active=$(gh auth status 2>/dev/null | awk '
