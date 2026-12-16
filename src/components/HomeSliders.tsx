@@ -137,6 +137,10 @@ export function ColumnPreview({posts, tags, counts, total}: {posts: ColPost[]; t
         </div>
         <button type="button" className="colnav r" aria-label="다음" onClick={() => scrollCol(1)}>›</button>
       </div>
+      {/* 맨 아래: 커뮤니티 목록으로 가는 링크 (분류를 골랐으면 그 분류 목록) */}
+      <Link className="allcard" to={cat === 'all' ? '/blog' : `/blog/tags/${cat}`}>
+        {cat === 'all' ? '커뮤니티' : tags.find((t) => t.key === cat)?.label} 전체 보기 →
+      </Link>
     </>
   );
 }
