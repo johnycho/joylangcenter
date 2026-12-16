@@ -39,7 +39,9 @@ AGENTS.md                          링크  → .ai-agent-common/RULES.md (Codex 
 └── hooks/
     ├── run-check.sh               전용  Codex 훅 입출력 변환(apply_patch 경로 추출·확인 창 대체 포함) 후,
     │                                    .claude/settings.json 에 등록된 검사를 같은 순서로 실행
-    └── run-check.test.py          전용  두 에이전트의 결과가 같은지(--before <ref> 면 그 ref 와 전후도) 비교
+    ├── run-check.test.py          전용  두 에이전트의 결과가 같은지(--before <ref> 면 그 ref 와 전후도) 비교
+    ├── trust-check.py             전용  Codex 훅 신뢰가 지금 hooks.json 과 맞는지 확인(--trust 면 신뢰 기록)
+    └── trust-check.test.py        전용  trust-check.py 를 가짜 codex app-server 로 확인(실제 Codex 설정 안 건드림)
 ```
 - 이 레포에는 `.codex/rules/`, `.githooks/` 가 없다. Codex 어댑터는 `.codex/rules/*.rules` 가 있으면 읽고, 없으면 확인 창이 필요한 훅 결과(`ask`)를 Codex 에서 막는다.
 
@@ -61,6 +63,7 @@ AGENTS.md                          링크  → .ai-agent-common/RULES.md (Codex 
 | 바꾸는 것 | 고칠 곳 |
 |---|---|
 | 규칙·wiki·skill·검사 스크립트 내용 | `.ai-agent-common/` 만 |
+| `.codex/hooks.json` 자체(이벤트·명령) | 고친 뒤 `python3 .codex/hooks/trust-check.py` — `modified` 면 Codex 에서 `/hooks` 로 다시 신뢰 |
 | 훅 입출력 형식(에이전트 쪽 변화) | 그 에이전트의 `run-check.sh` 만(`.claude/hooks/` 또는 `.codex/hooks/`). 고친 뒤 `python3 .codex/hooks/run-check.test.py --before HEAD` |
 | 훅 추가·순서 변경 | `.ai-agent-common/hooks/<검사>.sh` 작성(약속은 아래) + `.claude/settings.json` 에 `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/run-check.sh" <검사>` 로 등록. Codex 는 어댑터가 같은 등록을 읽어 따라간다(`.codex/hooks.json` 은 고치지 않음 — 고치면 다시 신뢰 필요). 고친 뒤 `python3 .codex/hooks/run-check.test.py` |
 | Codex 에서 확인 창이 필요한 명령 | `.codex/rules/*.rules` 의 `prompt` 규칙(지금은 없음, 필요하면 만든다) |
@@ -71,6 +74,10 @@ AGENTS.md                          링크  → .ai-agent-common/RULES.md (Codex 
 ### 사용자 범위 설정(레포 밖)
 - Codex 프로젝트 신뢰: `~/.codex/config.toml` 의 `[projects."<레포 경로>"]`. 신뢰해야 레포의 `.codex/` 설정을 읽는다.
 - Codex 훅 신뢰: Codex 에서 `/hooks` 로 신뢰하면 `~/.codex/config.toml` 의 `[hooks.state."<레포>/.codex/hooks.json:<이벤트>:..."]` 에 해시가 남는다. `.codex/hooks.json` 이 바뀌면 다시 신뢰해야 동작한다(`.claude/settings.json`·검사·어댑터 스크립트만 바꾸면 다시 신뢰할 필요 없음).
+- 신뢰 확인: `python3 .codex/hooks/trust-check.py` — Codex(`codex app-server` 의 `hooks/list`)에 물어 이 레포 `.codex/hooks.json` 훅마다 `trusted`·`untrusted`(기록 없음)·`modified`(기록 뒤 hooks.json 이 바뀜)를 낸다. 모두 `trusted` 가 아니면 exit 1 과 "/hooks 로 다시 신뢰" 안내. codex 가 없으면 건너뛰고 exit 0.
+  - 돌릴 때: `.codex/hooks.json` 을 고친 뒤(커밋 전엔 `modified` 가 정상), 그 변경을 커밋·pull 한 뒤, Codex 에서 훅이 안 도는 것 같을 때.
+  - `--trust`: `/hooks` 대신 Codex 가 계산한 현재 해시를 그대로 신뢰로 기록한다(`config/value/write`, `hooks.state` upsert). 쓰기 전에 `config.toml` 을 `config.toml.bak-<시각>` 으로 백업하고 이 레포 훅만 다룬다. hooks.json 변경을 직접 확인한 뒤에만 쓴다.
+  - 스크립트를 고쳤으면 `python3 .codex/hooks/trust-check.test.py`(가짜 codex 로 확인).
 
 ### 검사 스크립트 약속
 `.ai-agent-common/hooks/<검사>.sh` 는 에이전트 훅 형식을 모른다. 어댑터(`.claude/hooks/run-check.sh`·`.codex/hooks/run-check.sh`)가 입력을 아래 환경변수로 바꿔 넘기고(표준 입력은 비어 있음), 종료 코드를 각 에이전트의 출력으로 바꾼다.
