@@ -30,6 +30,7 @@
 | `seo-fetch.mjs` | ego-browser로 서치어드바이저 콘솔 API(콘텐츠 노출/클릭, 최근 7일)를 읽어 `state/seo-latest.json`에 저장. 세션 만료 시 키체인 `joy-bot-naver` 계정으로 재로그인 |
 | `seo-notify.py` | 검색 리포트를 Block Kit으로 꾸며 #마케팅에 게시하고 `state/seo-history/`에 주차별 보관(🆕 키워드 비교용). `--dry-run`은 전송 없이 블록 출력 |
 | `avatar.png` | 봇 아바타 (백업용 복사본, 링크 아님) |
+| `automations/` | 세 자동화의 주기·precheck·프롬프트 원문과 재등록 명령 |
 
 레포에 넣지 않는 것: `state/`(실행 기록), `MEMORY.md`·`memory/`(봇이 직접 갱신), `AGENTS.md`·`CLAUDE.md`·`bot.json`(Orca가 덮어씀).
 
@@ -51,6 +52,7 @@
    - 네이버 새 글: 10분 간격, Home 대화에서 실행(`--runs-in chat`), 결과는 대화로(`--results-to chat`), precheck는 `precheck.sh`.
    - 매거진: 매주 월 09:00(Asia/Seoul), Home 대화에서 실행(`--runs-in chat`), 프롬프트는 `trend-spec.md`를 spec으로 워커 하나를 띄움.
    - 검색 리포트: 매주 월 09:00(Asia/Seoul), Home 대화에서 실행(`--runs-in chat`), 프롬프트는 `seo-spec.md`를 spec으로 워커 하나를 띄움.
+   - 명령은 `automations/README.md` 참고
 6. 매거진 호수는 `state/trend-history.jsonl` 줄 수로 매기므로, 이어서 쓰려면 이 파일도 옮긴다.
 
 ## 주의
