@@ -48,7 +48,9 @@ function setup() {
     if (el.dataset.jr) return;
     // 이미 관리되는 요소, 또는 네이버 지도(#map)를 품은 요소는 제외.
     // (opacity:0 + transform 상태에서 지도가 초기화되면 타일이 흰 화면으로 남음)
+    // data-no-reveal 을 단 요소도 제외(애니메이션 없이 처음부터 보이게 할 섹션).
     if (
+      'noReveal' in el.dataset ||
       el.classList.contains('joy-reveal') ||
       el.querySelector('.joy-reveal') ||
       el.querySelector('#map')

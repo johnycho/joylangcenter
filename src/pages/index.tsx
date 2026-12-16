@@ -404,7 +404,7 @@ export default function Home(): ReactNode {
         </section>
 
         {/* 상담 CTA */}
-        <section id="contact" className={styles.ctaBand}>
+        <section id="contact" className={styles.ctaBand} data-no-reveal>
           <div className={styles.container}>
             <h2 className={styles.ctaTitle}>궁금한 점이 있으신가요?</h2>
             <p className={styles.ctaSub}>상담 시간·수업 안내 등 무엇이든 전화나 카카오톡으로 편하게 문의해 주세요.</p>

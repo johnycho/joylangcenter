@@ -55,6 +55,9 @@ type ColPost = {permalink: string; title: string; image?: string; tag: string; a
 
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
 
+/** 칼럼 미리보기에서 처음 보여 주고, 더보기마다 더하는 카드 수 */
+const COL_PAGE = 5;
+
 /** 칼럼 미리보기 — 카테고리 클릭 시 홈에서 해당 글 카드로 필터(페이지 이동 없음) */
 export function ColumnPreview({posts, tags, counts, total}: {posts: ColPost[]; tags: {key: string; label: string}[]; counts: Record<string, number>; total: number}) {
   const [cat, setCat] = useState('all');
@@ -63,6 +66,9 @@ export function ColumnPreview({posts, tags, counts, total}: {posts: ColPost[]; t
   // NEW(올린 지 2주 이내)는 커뮤니티 게시판과 같은 기준. 빌드 시점이 아니라 방문 시점으로 판단한다.
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => setNow(Date.now()), []);
+  // 더보기를 누를 때마다 카드를 COL_PAGE 개씩 더 보여 준다. 분류·정렬을 바꾸면 처음 개수로 돌아간다.
+  const [shown, setShown] = useState(COL_PAGE);
+  useEffect(() => setShown(COL_PAGE), [cat, sort]);
   const colgRef = useRef<HTMLDivElement>(null);
   const scrollCol = (dir: number) => {
     const el = colgRef.current;
@@ -75,9 +81,8 @@ export function ColumnPreview({posts, tags, counts, total}: {posts: ColPost[]; t
   const sorted = sort === 'views'
     ? [...filtered].sort((a, b) => (views[b.permalink] ?? 0) - (views[a.permalink] ?? 0))
     : filtered;
-  const list = sorted.slice(0, 5);
-  const moreUrl = cat === 'all' ? '/blog' : `/blog/tags/${cat}`;
-  const remaining = (cat === 'all' ? total : counts[cat] || 0) - list.length;
+  const list = sorted.slice(0, shown);
+  const remaining = sorted.length - list.length;
   return (
     <>
       <div className="catbar">
@@ -125,7 +130,9 @@ export function ColumnPreview({posts, tags, counts, total}: {posts: ColPost[]; t
             </Link>
           ))}
           {remaining > 0 && (
-            <Link className="morecard" to={moreUrl}><span className="n">+{remaining}</span><span>더보기</span></Link>
+            <button type="button" className="morecard" onClick={() => setShown((n) => n + COL_PAGE)}>
+              <span className="n">+{remaining}</span><span>더보기</span>
+            </button>
           )}
         </div>
         <button type="button" className="colnav r" aria-label="다음" onClick={() => scrollCol(1)}>›</button>
