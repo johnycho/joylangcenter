@@ -3,7 +3,7 @@
 홈페이지 커뮤니티 글(`blog/*.mdx`) 작성 시 지켜야 할 상세 규칙. 절차는 [blog-post 스킬](../skills/blog-post/SKILL.md) 참고.
 
 ## 1) 소스 가져오기 (네이버 블로그)
-- 출처: `blog.naver.com/joylangcenter`. **WebFetch/RSS는 차단** → 헤드리스 Chrome(puppeteer-core + Chrome, 모바일 UA)로 접근.
+- 출처: `blog.naver.com/joylangcenter`. **에이전트의 웹 조회 도구·RSS로는 받지 못함(차단)** → 헤드리스 Chrome(puppeteer-core + Chrome, 모바일 UA)로 접근.
 - 개별 글: `m.blog.naver.com/PostView.naver?blogId=joylangcenter&logNo=<logNo>` 에서 제목 · 본문(`.se-main-container` innerText) · 게시일 · 이미지 추출. logNo가 클수록 최신.
 - 여러 글 연속 크롤 시 차단 방지용 딜레이.
 
