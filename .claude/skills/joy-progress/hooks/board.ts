@@ -13,7 +13,8 @@ export type BoardCommand<S extends string> =
   /** --off: 고정에서 뺄 절, 비어 있으면 전체 해제 */
   | { op: 'hide'; sections: S[] }
   | { op: 'help' }
-  | { op: 'unknown' }
+  /** 읽지 못한 단어 */
+  | { op: 'unknown'; word: string }
 
 /** mod 마다 다른 절 정의 */
 export type BoardSpec<S extends string> = {
@@ -29,17 +30,23 @@ export type BoardSpec<S extends string> = {
   legend: string
 }
 
-/** `/board` 뒤에 붙인 말을 읽는다. 절 이름은 쉼표·띄어쓰기로 여러 개, 옵션은 --pin·--off·--help. */
+/** `/board` 뒤에 붙인 말을 읽는다. 절 이름은 쉼표(전각 쉼표·、 포함)·띄어쓰기로 여러 개, 옵션은 --pin·--off·--help.
+ * 화면에 나오는 이름(`리뷰 지적`처럼 띄어 쓴 것)도 붙여 읽는다. */
 export function parseBoard<S extends string>(spec: BoardSpec<S>, args: string): BoardCommand<S> {
-  const words = args.trim().toLowerCase().split(/[,\s]+/).filter(Boolean)
+  let text = args.trim().toLowerCase()
+  for (const x of spec.order) {
+    const name = spec.names[x].toLowerCase()
+    if (name.includes(' ')) text = text.split(name).join(` ${x} `)
+  }
+  const words = text.split(/[,，、;\s]+/).filter(Boolean)
   if (words.includes('--help') || words.includes('-h')) return { op: 'help' }
   const isOff = words.includes('--off')
   const display: BoardDisplay = words.includes('--pin') ? 'pin' : 'print'
   const rest = words.filter(w => !['--off', '--pin'].includes(w))
   const picked = new Set<S>()
   for (const word of rest) {
-    const section = spec.aliases[word]
-    if (!section) return { op: 'unknown' }
+    const section = spec.aliases[word] ?? spec.order.find(x => x === word)
+    if (!section) return { op: 'unknown', word }
     picked.add(section)
   }
   const sections = spec.order.filter(x => picked.has(x))
@@ -116,7 +123,7 @@ export async function runBoard<S extends string>($: EngineInterface, spec: Board
     case 'help':
       return { text: `**/board 사용법**\n\n${boardUsage(spec)}` }
     case 'unknown':
-      return { text: `알 수 없는 입력입니다. 사용법:\n\n${boardUsage(spec)}` }
+      return { text: `알 수 없는 입력입니다: \`${cmd.word}\` (받은 입력: \`${args.trim()}\`). 사용법:\n\n${boardUsage(spec)}` }
     case 'hide': {
       const left = cmd.sections.length === 0 ? [] : sectionsOf(spec, await hooks.getPin()).filter(x => !cmd.sections.includes(x))
       await hooks.setPin(left.join(','))

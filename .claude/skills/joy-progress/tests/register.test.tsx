@@ -37,5 +37,5 @@ test('경고가 없고 실행 중이 아니면 입력창 위 표를 숨길 조�
 test('/board 인자를 읽는다', async () => {
   expect(parseBoard(BOARD, '경고 --pin')).toEqual({ op: 'show', sections: ['warn'], display: 'pin' })
   expect(parseBoard(BOARD, '')).toEqual({ op: 'choose', display: 'print' })
-  expect(parseBoard(BOARD, 'joy')).toEqual({ op: 'unknown' })
+  expect(parseBoard(BOARD, 'joy')).toMatchObject({ op: 'unknown' })
 })
