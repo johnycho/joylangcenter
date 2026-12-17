@@ -8,9 +8,10 @@ test('제어 문자가 섞인 Orca JSON 을 읽는다', async () => {
 })
 
 test('실행 결과 칸', async () => {
-  expect(statusCell('completed', '').text).toBe('✅ 완료')
-  expect(statusCell('skipped_precheck', 'no new post').text).toBe('💤 건너뜀 · no new post')
-  expect(statusCell('failed', 'boom').text).toBe('❌ 실패 · boom')
+  expect(statusCell('completed', '').text).toBe('✅')
+  expect(statusCell('skipped_precheck', 'no new post').text).toBe('⏭️ no new post')
+  expect(statusCell('failed', 'boom').text).toBe('❌ boom')
+  expect(statusCell('running', '').text).toBe('▶')
 })
 
 test('시각 표시', async () => {

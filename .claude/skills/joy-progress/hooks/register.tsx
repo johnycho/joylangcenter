@@ -5,12 +5,14 @@
 //   - /board [auto,warn] [--pin|--off|--help]: 자동화·경고를 골라 대화창에 출력하거나 입력창 위에 고정
 //   - 선택지 질문·계획 승인 창이 떠 있는 동안 대기 줄과 운영체제 알림
 // Orca·상태 파일·git 은 읽기만 한다.
+//   - 받은 메시지(하위 에이전트·다른 세션)를 접힌 한 줄 대신 펼친 카드로, 리뷰 형식이 아닌 하위 에이전트 결과는 실행 기록 아래 카드로
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { AutomationRow, JoyState } from '../types'
+import type { AgentResult, AutomationRow, JoyState, SpawnedAgent } from '../types'
 import { printedSections, runBoard, sectionsOf } from './board'
 import type { BoardSpec } from './board'
+import { AgentResultCard, IncomingCard, isReviewFormat, parseAgentResult, parseIncoming } from './messages'
 import { EMPTY, Table } from './table'
 import type { Cell, Col, Part, Ui } from './table'
 
@@ -28,6 +30,15 @@ const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
 const active = atom({ plugin: 'joy-progress', key: 'active' } as const, false)
 /** /board --pin 으로 고정한 절(쉼표로 이음), 없으면 빈 문자열 */
 const pin = atom({ plugin: 'joy-progress', key: 'pin' } as const, '')
+// 리뷰 형식이 아닌 하위 에이전트 결과(실행 기록 아래 카드)와, 백그라운드 결과를 원래 실행 기록에 붙이려고 둔 하위 에이전트 id → tool_use_id
+const agentResults = atom({ plugin: 'joy-progress', key: 'agentResults' } as const, [] as AgentResult[], { shape: 'agentResults-1' })
+const spawned = atom({ plugin: 'joy-progress', key: 'spawned' } as const, [] as SpawnedAgent[])
+
+async function saveAgentResult($: EngineInterface, a: { toolUseId: string; type: string; description: string }, text: string): Promise<void> {
+  if (!text.trim() || isReviewFormat(text)) return
+  const one: AgentResult = { ...parseAgentResult(text), toolUseId: a.toolUseId, type: a.type || 'agent', description: a.description, at: await $.clock.now() }
+  await update($, agentResults, list => [...list.filter(o => o.toolUseId !== a.toolUseId), one].slice(-20))
+}
 
 // ---------------------------------------------------------------- 읽기·해석 (순수 함수)
 
@@ -36,12 +47,16 @@ export function parseLoose(text: string): unknown {
   return JSON.parse(text.replace(/[\u0000-\u001f]/g, ' '))
 }
 
-/** 마지막 실행 상태를 표시용 칸으로 바꾼다. */
-export function statusCell(status: string, note: string, frame = 0): Part {
-  if (/^(completed|succeeded|success|done)$/.test(status)) return { text: '✅ 완료', color: 'success' }
-  if (status === 'skipped_precheck') return { text: `💤 건너뜀${note ? ` · ${note}` : ''}`, color: 'subtle' }
-  if (RUNNING.test(status)) return { text: `${SPINNER[frame % SPINNER.length] ?? ''} 실행 중`, color: 'suggestion', bold: true }
-  if (/fail|error|timeout|cancel/.test(status)) return { text: `❌ 실패${note ? ` · ${note}` : ''}`, color: 'error', bold: true }
+/**
+ * 마지막 실행 상태를 표시용 칸으로 바꾼다. 뜻은 범례에 두고 이모지와 사유만 적는다.
+ *
+ * <p>실행 중은 고정 글자로 그린다: 자동화 세션도 이 폴더에서 돌아, 계속 다시 그리면 Orca 가 화면이 멈추길 기다린다.
+ */
+export function statusCell(status: string, note: string): Part {
+  if (/^(completed|succeeded|success|done)$/.test(status)) return { text: '✅', color: 'success' }
+  if (status === 'skipped_precheck') return { text: `⏭️${note ? ` ${note}` : ''}`, color: 'subtle' }
+  if (RUNNING.test(status)) return { text: RUNNING_MARK, color: 'suggestion', bold: true }
+  if (/fail|error|timeout|cancel/.test(status)) return { text: `❌${note ? ` ${note}` : ''}`, color: 'error', bold: true }
   return status ? { text: status, color: 'subtle' } : EMPTY
 }
 
@@ -66,6 +81,8 @@ export function when(ms: number | null, now: number): string {
 }
 
 const RUNNING = /run|dispatch|pending|queued|start/
+const RUNNING_MARK = '▶'
+export const LEGEND = `범례  ✅ 완료  ${RUNNING_MARK} 실행 중  ❌ 실패(사유)  ⏭️ 건너뜀(시작 확인 출력)  🚩 실패 표시 파일  ❗ 미커밋 변경  🔑 gh 계정 전환 필요`
 
 /** 실행 중인 자동화가 있는지 */
 export function isRunning(s: JoyState): boolean {
@@ -75,9 +92,9 @@ export function isRunning(s: JoyState): boolean {
 /** 사람이 볼 경고 줄. 없으면 빈 배열(평소에는 입력창 위 표를 숨긴다). */
 export function warningsOf(s: JoyState): Part[] {
   const out: Part[] = []
-  for (const f of s.failed) out.push({ text: `❗ ${f}: 실패 표시가 남아 있어 다음 실행을 건너뜁니다(원인을 확인한 뒤 파일을 지워야 다시 돕니다)`, color: 'error', bold: true })
+  for (const f of s.failed) out.push({ text: `🚩 ${f}: 실패 표시가 남아 있어 다음 실행을 건너뜁니다(원인을 확인한 뒤 파일을 지워야 다시 돕니다)`, color: 'error', bold: true })
   if (s.dirty > 0) out.push({ text: `❗ 미커밋 변경 ${s.dirty}개: 커밋·푸시 전까지 네이버 새 글 반영 worker 가 시작 확인에서 실패합니다`, color: 'warning', bold: true })
-  if (s.ghAccount && s.ghAccount !== ACCOUNT) out.push({ text: `⏳ gh 계정 ${s.ghAccount}: 커밋·푸시 전에 ${ACCOUNT} 로 전환이 필요합니다`, color: 'warning' })
+  if (s.ghAccount && s.ghAccount !== ACCOUNT) out.push({ text: `🔑 gh 계정 ${s.ghAccount}: 커밋·푸시 전에 ${ACCOUNT} 로 전환이 필요합니다`, color: 'warning' })
   if (s.error) out.push({ text: `⚠️ 조회 실패 ${s.error}`, color: 'warning' })
   return out
 }
@@ -156,13 +173,13 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
-function JoyView({ ui, s, sections, avail, frame }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number; frame: number }) {
+function JoyView({ ui, s, sections, avail }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number }) {
   const { Box, Text } = ui
   const now = s.readAt
   const rows: Cell[][] = s.automations.map(a => [
     { text: `${a.enabled ? '' : '⏸ '}${a.name}`, bold: true, color: a.enabled ? undefined : 'subtle' },
     { text: ago(a.lastRunAt, now), color: 'subtle' },
-    statusCell(a.status, a.note, frame),
+    statusCell(a.status, a.note),
     { text: when(a.nextRunAt, now), color: 'subtle' },
   ])
   const warnings = sections.includes('warn') ? warningsOf(s) : []
@@ -173,6 +190,11 @@ function JoyView({ ui, s, sections, avail, frame }: { ui: Ui; s: JoyState; secti
         <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
       </Box>
       {sections.includes('auto') && (rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />)}
+      {sections.includes('auto') && rows.length > 0 && (
+        <Text color="subtle" wrap="wrap">
+          {LEGEND}
+        </Text>
+      )}
       {!sections.includes('auto') && warnings.length === 0 && <Text color="subtle">경고 없음</Text>}
       {warnings.map(w => (
         <Text key={w.text} color={w.color} bold={w.bold} wrap="truncate-end">
@@ -244,9 +266,8 @@ export const register: Register = on => {
     timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
     timers.push(
       $.clock.every(FRAME_MS, async () => {
-        const s = await read($, joy)
-        const moving = (await read($, waiting)) !== '' || (s ? isRunning(s) : false)
-        if (moving) await update($, tick, n => (n + 1) % 1000)
+        // 선택 대기 줄이 있을 때만 다시 그린다(자동화 실행 중 표시는 고정 글자)
+        if ((await read($, waiting)) !== '') await update($, tick, n => (n + 1) % 1000)
       }),
     )
     return result
@@ -276,6 +297,11 @@ export const register: Register = on => {
       }
     }
     const ran = await next(e)
+    if (e.tool === 'Agent' && ran.deny === undefined) {
+      // 백그라운드로 띄운 호출의 결과는 시작 안내라서 끝난 결과(completed)만 본다. 백그라운드 결과는 agent.report 가 붙인다
+      const status = (ran.result as { status?: string } | undefined)?.status
+      if (status === undefined || status === 'completed') await saveAgentResult($, { toolUseId: e.tool_use_id, type: e.subagent_type ?? 'agent', description: e.description }, ran.text ?? '')
+    }
     const command = e.tool === 'Bash' ? e.command : ''
     // git 상태·계정·자동화·실패 표시가 바뀌는 명령 뒤에만 다시 읽는다(파일 편집마다 orca 를 부르지 않게)
     if (/git\s|gh\s+auth|orca\s+automations|-failed/.test(command)) void refresh($)
@@ -301,7 +327,7 @@ export const register: Register = on => {
             {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
           </Text>
         )}
-        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} frame={frame} />}
+        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} />}
       </Box>
     )
   })
@@ -316,8 +342,50 @@ export const register: Register = on => {
     const { Box } = ui
     return (
       <Box marginY={1}>
-        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} frame={await read($, tick)} />
+        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} />
       </Box>
     )
+  })
+
+  on('agent.spawn', async ($, e, next) => {
+    const r = await next(e)
+    if (isActive && r.agentId) {
+      const one: SpawnedAgent = { agentId: r.agentId, toolUseId: e.tool_use_id, type: e.subagentType, description: e.description }
+      await update($, spawned, list => [...list.filter(a => a.agentId !== one.agentId), one].slice(-50))
+    }
+    return r
+  })
+
+  on('agent.report', async ($, e, next) => {
+    const out = await next(e)
+    if (!isActive || e.status !== 'completed') return out
+    const a = (await read($, spawned)).find(x => x.agentId === e.agentId)
+    if (a) await saveAgentResult($, { toolUseId: a.toolUseId, type: a.type, description: a.description ?? '' }, e.text)
+    return out
+  })
+
+  // 리뷰 형식이 아닌 하위 에이전트 결과를 그 실행 기록 아래 카드로 보여 준다
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    if (e.props.tool !== 'Agent' || e.props.isRunning || !(await read($, active))) return next(e)
+    const r = (await read($, agentResults)).find(x => x.toolUseId === e.props.tool_use_id)
+    if (!r) return next(e)
+    const ui = $.ui.resolve(e)
+    const { Box } = ui
+    const row = await next(e)
+    return (
+      <Box flexDirection="column">
+        {row}
+        <AgentResultCard ui={ui} r={r} width={Math.max(40, (e.viewport?.columns ?? 100) - 4)} />
+      </Box>
+    )
+  })
+
+  // 하위 에이전트·teammate·다른 세션이 보낸 메시지는 접힌 한 줄 대신 본문을 펼친 카드로 그린다. 펼친 화면(ctrl+o)은 엔진 그대로 둔다
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+    if (e.props.isExpanded || !(await read($, active))) return next(e)
+    if (!e.props.from && !e.props.text.includes('<cross-session-message')) return next(e)
+    const m = parseIncoming(e.props.text, e.props.from?.name ?? '', e.props.origin.kind)
+    if (m.lines.length === 0) return next(e)
+    return <IncomingCard ui={$.ui.resolve(e)} icon={m.icon} from={m.from} text={m.lines.join('\n')} more={m.more} width={Math.max(40, (e.viewport?.columns ?? 100) - 4)} />
   })
 }

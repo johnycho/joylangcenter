@@ -21,6 +21,22 @@ export type JoyState = {
   error: string
 }
 
+/** 리뷰 형식이 아닌 하위 에이전트 결과. */
+export type AgentResult = {
+  toolUseId: string
+  type: string
+  description: string
+  headings: string[]
+  lines: string[]
+  outcome: 'ok' | 'fail' | ''
+  /** 마크다운 본문 앞부분 */
+  body?: string
+  at: number
+}
+
+/** agent.spawn 으로 본 하위 에이전트. */
+export type SpawnedAgent = { agentId: string; toolUseId: string; type: string; description?: string }
+
 declare module 'claude-code' {
   interface PluginState {
     'joy-progress': {
@@ -32,6 +48,10 @@ declare module 'claude-code' {
       active: boolean
       /** /board --pin 으로 고정한 절(쉼표로 이음), 없으면 빈 문자열 */
       pin: string
+      /** 리뷰 형식이 아닌 하위 에이전트 결과, 최근 20건 */
+      agentResults: Shaped<AgentResult[]>
+      /** 하위 에이전트 id → 그 Agent 호출의 tool_use_id */
+      spawned: SpawnedAgent[]
     }
   }
 }
