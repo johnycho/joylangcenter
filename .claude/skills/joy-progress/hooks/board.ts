@@ -115,7 +115,7 @@ export async function runBoard<S extends string>($: EngineInterface, spec: Board
     if (display === 'print') return { text: `${PRINT_HEAD}${names}\n\n${await hooks.summary(sections)}` }
     await hooks.setPin(sections.join(','))
     // 고정은 입력창 위에 그리므로 명령 결과에는 한 줄 안내만 남긴다(요약 표를 붙이면 결과 자리에 글로 길게 찍힌다)
-    return { text: `📌 ${names}을(를) 입력창 위에 고정했습니다 · 해제 /board --off` }
+    return { text: `📌 입력창 위에 고정했습니다: ${names} · 해제 /board --off` }
   }
   const cmd = parseBoard(spec, args)
   switch (cmd.op) {
@@ -129,10 +129,12 @@ export async function runBoard<S extends string>($: EngineInterface, spec: Board
       return {
         text: left.length === 0
           ? '입력창 위 고정을 해제했습니다.'
-          : `${cmd.sections.map(x => spec.names[x]).join(' · ')}을(를) 고정에서 뺐습니다. 남은 고정: ${left.map(x => spec.names[x]).join(' · ')}`,
+          : `고정에서 뺐습니다: ${cmd.sections.map(x => spec.names[x]).join(' · ')} · 남은 고정: ${left.map(x => spec.names[x]).join(' · ')}`,
       }
     }
     case 'choose': {
+      // 절이 하나뿐이면 고를 것이 없으니 선택지 창 없이 바로 그 절로
+      if (spec.order.length === 1) return show([...spec.order], cmd.display)
       let answer = ''
       try {
         answer = await $.ui.ask(cmd.display === 'pin' ? '입력창 위에 무엇을 고정할까요?' : '무엇을 보여 줄까요?', {

@@ -57,7 +57,7 @@ test('/board --off: 전체 해제, 절만 해제, 고정 없을 때', async ($, 
   const { state, run } = harness(on)
   expect((await run($, '--off')).text).toBe('입력창 위 고정을 해제했습니다.')
   await run($, 'alpha,beta --pin')
-  expect((await run($, 'alpha --off')).text).toBe('알파을(를) 고정에서 뺐습니다. 남은 고정: 베타 절')
+  expect((await run($, 'alpha --off')).text).toBe('고정에서 뺐습니다: 알파 · 남은 고정: 베타 절')
   expect(state.pin).toBe('beta')
   await run($, '--off')
   expect(state.pin).toBe('')
@@ -73,5 +73,17 @@ test('/board --help·-h → 사용법, 알 수 없는 절·옵션 → 받은 입
 
 test('여러 mod 이름이 붙은 결과 앞 글자에서도 출력 절을 읽는다', async () => {
   expect(printedSections(SPEC, `a+b+c: ${PRINT_HEAD}알파 · 베타 절\n\n…`)).toEqual(['alpha', 'beta'])
-  expect(printedSections(SPEC, '📌 알파을(를) 입력창 위에 고정했습니다 · 해제 /board --off')).toEqual([])
+  expect(printedSections(SPEC, '📌 입력창 위에 고정했습니다: 알파 · 해제 /board --off')).toEqual([])
+})
+
+test('절이 하나면 선택지 창 없이 바로 그 절을 출력·고정한다', async ($, on) => {
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('env.get', () => ({ value: '/home/u' }))
+  await $.session.start({ cwd: '/elsewhere', surface: 'terminal', isInteractive: true })
+  const one: BoardSpec<'solo'> = { order: ['solo'], aliases: { solo: 'solo' }, names: { solo: '하나' }, choices: { solo: '하나 (설명)' }, legend: '`solo`' }
+  let pin = ''
+  const hooks = { getPin: async () => pin, setPin: async (p: string) => void (pin = p), refresh: async () => undefined, summary: async () => '요약' }
+  expect((await runBoard($, one, '', hooks)).text).toBe(`${PRINT_HEAD}하나\n\n요약`)
+  expect((await runBoard($, one, '--pin', hooks)).text).toBe('📌 입력창 위에 고정했습니다: 하나 · 해제 /board --off')
+  expect(pin).toBe('solo')
 })

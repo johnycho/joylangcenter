@@ -54,7 +54,7 @@ test('/board --pin → 선택지 → 고정(한 줄 안내), 입력창 위 보�
   ask(on, CHOICE)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const r = await $.command.run({ command: 'board', args: '--pin' })
-  expect(text(r)).toContain(`📌 ${NAME}을(를) 입력창 위에 고정했습니다 · 해제 /board --off`)
+  expect(text(r)).toContain(`📌 입력창 위에 고정했습니다: ${NAME} · 해제 /board --off`)
   expect(text(r)).not.toContain('|')
   const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: PIN_TITLE })).toBeDefined()
@@ -76,7 +76,8 @@ test('/board 절 --pin 후 절 --off·--off, 선택지 취소', async ($, on) =>
   expect(text(await $.command.run({ command: 'board', args: `${ARG} --pin` }))).toContain('📌')
   expect(text(await $.command.run({ command: 'board', args: `${ARG} --off` }))).toContain('고정을 해제했습니다')
   expect(text(await $.command.run({ command: 'board', args: '--off' }))).toContain('고정을 해제했습니다')
-  expect(text(await $.command.run({ command: 'board', args: '' }))).toContain('선택을 취소했습니다')
+  // 절이 하나라 선택지 창 없이 바로 그 절을 출력한다
+  expect(text(await $.command.run({ command: 'board', args: '' }))).toContain('📋 화면 출력: 자동화')
   expect(text(await $.command.run({ command: 'board', args: 'xyz' }))).toContain('알 수 없는 입력입니다')
   expect(text(await $.command.run({ command: 'board', args: '-h' }))).toContain('/board 사용법')
 })

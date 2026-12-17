@@ -196,7 +196,8 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose, busy, updatedAt }
     statusCell(a.status, a.note),
     { text: when(a.nextRunAt, now), color: 'subtle' },
   ])
-  const warnings = sections.includes('warn') ? warningsOf(s) : []
+  // 경고(실패 표시·미커밋·gh 계정·조회 실패 각 줄)는 이 표에 늘 함께 보인다
+  const warnings = warningsOf(s)
   return (
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
       <BoardHeader ui={ui} title={`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`} right={`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`} inner={avail - 4} onRefresh={onRefresh} onClose={onClose} busy={busy} updatedAt={updatedAt} />
@@ -206,9 +207,8 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose, busy, updatedAt }
           {LEGEND}
         </Text>
       )}
-      {!sections.includes('auto') && warnings.length === 0 && <Text color="subtle">경고 없음</Text>}
       {warnings.map(w => (
-        <Text key={w.text} color={w.color} bold={w.bold} wrap="truncate-end">
+        <Text key={w.text} color={w.color} bold={w.bold} wrap="wrap">
           {w.text}
         </Text>
       ))}
@@ -217,15 +217,15 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose, busy, updatedAt }
   )
 }
 
-export const BOARD_SECTIONS = ['auto', 'warn'] as const
+export const BOARD_SECTIONS = ['auto'] as const
 export type BoardSection = (typeof BOARD_SECTIONS)[number]
 
 export const BOARD: BoardSpec<BoardSection> = {
   order: BOARD_SECTIONS,
-  aliases: { auto: 'auto', automation: 'auto', 자동화: 'auto', warn: 'warn', warning: 'warn', 경고: 'warn' },
-  names: { auto: '자동화', warn: '경고' },
-  choices: { auto: '자동화 (마지막·다음 실행·결과)', warn: '경고 (실패 표시·미커밋·gh 계정)' },
-  legend: '`auto`(자동화) 마지막·다음 실행·결과 · `warn`(경고) 실패 표시·미커밋 변경·gh 계정·조회 실패',
+  aliases: { auto: 'auto', automation: 'auto', 자동화: 'auto' },
+  names: { auto: '자동화' },
+  choices: { auto: '자동화 (마지막·다음 실행·결과·경고)' },
+  legend: '`auto`(자동화) 마지막·다음 실행·결과와 경고(실패 표시·미커밋 변경·gh 계정·조회 실패)',
 }
 
 /** /board 의 기록용 요약(마크다운). 화면에는 CommandOutput·AbovePrompt 훅이 표를 그린다. */
@@ -237,10 +237,8 @@ async function summary($: Dollar, sections: BoardSection[]): Promise<string> {
     out.push('| 자동화 | 마지막 실행 | 결과 | 다음 실행 |', '|---|---|---|---|')
     for (const a of s.automations) out.push(`| ${a.name} | ${ago(a.lastRunAt, s.readAt)} | ${statusCell(a.status, a.note).text} | ${when(a.nextRunAt, s.readAt)} |`)
     out.push('')
-  }
-  if (sections.includes('warn')) {
     const w = warningsOf(s)
-    out.push(w.length === 0 ? '경고 없음' : w.map(x => `- ${x.text}`).join('\n'))
+    if (w.length > 0) out.push(w.map(x => `- ${x.text}`).join('\n'))
   }
   return out.join('\n').trim()
 }
