@@ -240,8 +240,9 @@ export const register: Register = on => {
     return result
   })
 
-  on('command.run', { command: 'board' }, async ($, e) =>
-    runBoard($, BOARD, e.args, {
+  // 세 mod 가 같은 이름(/board)을 쓰므로, 자기 레포 세션이 아니면 다음 mod 에 넘긴다
+  on('command.run', { command: 'board' }, async ($, e, next) =>
+    !isActive ? next(e) : runBoard($, BOARD, e.args, {
       getPin: () => read($, pin),
       setPin: async p => void (await update($, pin, () => p)),
       refresh: () => refresh($),
