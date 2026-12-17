@@ -5,7 +5,7 @@
 // Orca·상태 파일·git 은 읽기만 한다.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
-import { RequestCards, decide, readRequests } from './approvals'
+import { RequestCards, decide, isOutside, mirrorWait, readRequests } from './approvals'
 import type { ApprovalRequest } from './approvals'
 
 import type { AutomationRow, JoyState } from '../types'
@@ -29,6 +29,8 @@ const reqMsg = atom({ plugin: 'joy-progress', key: 'reqMsg' } as const, '')
 const REQ_SCOPE = 'joylangcenter'
 const REQ_POLL_MS = 5000
 let reqHome = ''
+/** 이 mod 범위의 작업 폴더들 — 이 밖의 세션이 요청하면 범위 안 세션 하나가 함께 기다린다 */
+let scopeRoots: string[] = []
 
 // ---------------------------------------------------------------- 읽기·해석 (순수 함수)
 
@@ -162,6 +164,15 @@ async function pollRequests($: EngineInterface): Promise<void> {
   const list = (await readRequests($, reqHome)).filter(r => r.scope === REQ_SCOPE)
   const before = await read($, requests)
   if (list.map(r => r.id).join() !== before.map(r => r.id).join()) await update($, requests, () => list)
+  // 범위 밖 세션이 --wait 로 기다리는 요청은 이 범위 세션 하나도 함께 기다리게 한다(그 탭도 작업 중으로 보이게)
+  for (const r of list.filter(x => x.wait && isOutside(x.origin, scopeRoots))) {
+    const script = `${reqHome}/.claude/skills/joy-progress/bin/request-approval.sh`
+    void mirrorWait(
+      $,
+      r.id,
+      `🙋 다른 세션(${(r.origin ?? '').split('/').slice(-2).join('/')})이 이 레포 승인을 기다립니다: ${r.title}. 사용자가 입력창 위 카드에서 [승인]/[거절]을 누를 때까지 이 세션도 함께 기다립니다. \`bash ${script} --wait-id ${r.id}\` 를 셸 제한 시간 600000ms 로 실행하고, 종료코드 3이면 같은 명령을 다시 실행하세요. 결과가 나오면 다른 작업은 하지 말고 결과 한 줄만 보고하고 끝내세요(실제 작업은 요청한 세션이 합니다).`,
+    )
+  }
   // 새 요청은 운영체제 알림으로 한 번 알린다(같은 mod 를 쓰는 세션끼리 $.store 로 겹치지 않게)
   try {
     const notified = ((await $.store.get('notifiedRequests')) as string[] | undefined) ?? []
@@ -196,6 +207,10 @@ export const register: Register = on => {
     timers = []
     if (!isActive) return result
     reqHome = (await $.env.get('HOME')) ?? ''
+    {
+      const home = reqHome
+      scopeRoots = [`${home}/Documents/joylangcenter`]
+    }
     void pollRequests($)
     timers.push($.clock.every(REQ_POLL_MS, () => void pollRequests($)))
     await update($, waiting, () => '')

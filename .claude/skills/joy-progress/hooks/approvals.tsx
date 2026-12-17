@@ -41,7 +41,7 @@ export function parseRequests(text: string, nowSec: number): ApprovalRequest[] {
       if (!r.id || !r.sessionId || !r.title) continue
       if (r.at && nowSec - r.at > DAY) continue
       if (out.some(x => x.id === r.id)) continue
-      out.push({ id: r.id, sessionId: r.sessionId, scope: r.scope ?? 'other', title: r.title, detail: r.detail ?? '', cwd: r.cwd ?? '', at: r.at ?? nowSec, orcaPath: r.orcaPath, prevComment: r.prevComment, wait: r.wait === true })
+      out.push({ id: r.id, sessionId: r.sessionId, scope: r.scope ?? 'other', title: r.title, detail: r.detail ?? '', cwd: r.cwd ?? '', at: r.at ?? nowSec, orcaPath: r.orcaPath, prevComment: r.prevComment, wait: r.wait === true, origin: r.origin ?? '' })
     } catch {
       // 깨진 줄은 건너뛴다
     }
@@ -142,4 +142,28 @@ export function RequestCards({ ui, reqs, avail, msg, onDecide }: { ui: Ui; reqs:
       )}
     </Box>
   )
+}
+
+/** 요청한 세션이 이 범위(roots) 밖인지. 밖이면 범위 안 세션 하나가 함께 기다린다. 경로를 모르면 밖으로 보지 않는다. */
+export function isOutside(origin: string | undefined, roots: string[]): boolean {
+  if (!origin) return false
+  return !roots.some(r => origin === r.replace(/\/$/, '') || origin.startsWith(r.endsWith('/') ? r : `${r}/`))
+}
+
+/**
+ * 범위 밖 세션이 --wait 로 기다리는 승인을, 범위 안 세션 하나(먼저 선점한 세션)도 함께 기다리게 한다.
+ * 그 세션의 Claude 에 프롬프트를 넣어 같은 결정을 기다리게 하므로 그 탭도 Orca 에서 작업 중으로 보인다.
+ * 선점은 mod 공용 저장소($.store)로 해서 같은 범위의 여러 세션이 겹쳐 기다리지 않는다.
+ */
+export async function mirrorWait($: Dollar, key: string, prompt: string): Promise<void> {
+  try {
+    const me = await $.session.id()
+    const owner = (await $.store.get(`mirror:${key}`)) as string | undefined
+    if (owner) return
+    await $.store.set(`mirror:${key}`, me)
+    if ((await $.store.get(`mirror:${key}`)) !== me) return
+    void $.prompt.submit({ text: prompt })
+  } catch {
+    // 저장소·프롬프트를 못 쓰면 함께 기다리지 않는다(요청한 세션은 그대로 기다린다)
+  }
 }

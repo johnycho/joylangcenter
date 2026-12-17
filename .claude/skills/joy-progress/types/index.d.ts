@@ -2,7 +2,7 @@
 export type ApprovalRequest = {
   id: string
   sessionId: string
-  /** 요청한 세션의 범위: inbound · johny-dev · joylangcenter · other */
+  /** 요청한 mod 의 범위(mod 마다 고정): 같은 범위의 세션에만 카드가 뜬다 */
   scope: string
   title: string
   detail: string
@@ -14,6 +14,8 @@ export type ApprovalRequest = {
   prevComment?: string
   /** 요청한 Claude 가 --wait 로 턴을 끝내지 않고 결정을 기다리는지(그러면 결과 메시지를 따로 보내지 않는다) */
   wait?: boolean
+  /** 요청한 세션의 작업 공간 경로(Orca). 이 mod 범위 밖이면 범위 안 세션 하나가 함께 기다린다 */
+  origin?: string
 }
 
 /** joy-bot 자동화 한 개의 마지막 실행 */

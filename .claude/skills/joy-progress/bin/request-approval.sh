@@ -3,7 +3,7 @@
 # 기다리는 동안 Orca 작업 공간을 안 읽음 + 메모 "🙋 승인 대기" 로 표시하고, 처리되면 mod 가 원래 메모로 되돌린다.
 #
 #   request-approval.sh --title "<무엇을 승인받나>" [--detail "<근거·영향>"] [--wait]
-#       결정 승인 요청. 같은 범위(inbound·johny-dev·joylangcenter)의 모든 Claude 세션 입력창 위에
+#       결정 승인 요청. 이 mod 범위의 모든 Claude 세션 입력창 위에
 #       🙋 카드([승인]·[거절])가 뜬다.
 #       --wait 이면 턴을 끝내지 않고 결정될 때까지 기다린다(그동안 Orca 상태 "작업 중").
 #         승인 → 종료코드 0, 거절 → 1, 9분 안에 결정이 없으면 → 3 (--wait-id <요청ID> 로 이어서 기다린다).
@@ -35,6 +35,8 @@ except Exception: pass' 2>/dev/null || true)"
   printf '%s' "$prev"
 }
 top="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+# 요청한 세션의 작업 공간(Orca). 이 mod 범위 밖의 세션이 요청하면, 범위 안 세션 하나가 함께 기다려 그 탭도 작업 중으로 보이게 한다
+origin="${ORCA_WORKTREE_ID##*::}"; [[ "$origin" == "${ORCA_WORKTREE_ID:-}" ]] && origin=""
 
 # 결정 기록(decisions.jsonl)에서 요청 ID 의 결과를 기다린다
 wait_decision() {
@@ -82,7 +84,7 @@ if [[ -z "$title" ]]; then
   mkdir -p "$dir"
   if ! grep -qF "\"sessionId\":\"$id\"" "$dir/approval-waiters.jsonl" 2>/dev/null; then
     prev="$(orca_mark "$top" "✍️ 승인 대기: 승인 도장")"
-    printf '{"sessionId":"%s","at":%s,"orcaPath":%s,"prevComment":%s,"wait":%s}\n' "$id" "$now" "$(json "$top")" "$(json "$prev")" "$wflag" >>"$dir/approval-waiters.jsonl"
+    printf '{"sessionId":"%s","at":%s,"orcaPath":%s,"prevComment":%s,"wait":%s,"origin":%s}\n' "$id" "$now" "$(json "$top")" "$(json "$prev")" "$wflag" "$(json "$origin")" >>"$dir/approval-waiters.jsonl"
     echo "승인 도장 대기 등록: $id — 승인 카드에서 [승인]을 누르면 알립니다"
   fi
   [[ -n "$wait" ]] && wait_stamp "$dir/approval-waiters.jsonl"
@@ -90,17 +92,13 @@ if [[ -z "$title" ]]; then
 fi
 
 cwd="$(pwd -P)"
-case "$cwd" in
-  "$HOME/IdeaProjects/inbound-rules"* | "$HOME/IdeaProjects/worktrees/"*) scope=inbound ;;
-  "$HOME/Documents/johny-dev"*) scope=johny-dev ;;
-  "$HOME/Documents/joylangcenter"*) scope=joylangcenter ;;
-  *) scope=other ;;
-esac
+# 이 mod 의 범위: 같은 범위의 세션에만 카드가 뜬다
+scope="joylangcenter"
 rid="$(date +%s)-$$-$RANDOM"
 mkdir -p "$adir"
 prev="$(orca_mark "$top" "🙋 승인 대기: $title")"
-printf '{"id":"%s","sessionId":"%s","scope":"%s","title":%s,"detail":%s,"cwd":%s,"at":%s,"orcaPath":%s,"prevComment":%s,"wait":%s}\n' \
-  "$rid" "$id" "$scope" "$(json "$title")" "$(json "$detail")" "$(json "$cwd")" "$now" "$(json "$top")" "$(json "$prev")" "$wflag" >>"$adir/requests.jsonl"
+printf '{"id":"%s","sessionId":"%s","scope":"%s","title":%s,"detail":%s,"cwd":%s,"at":%s,"orcaPath":%s,"prevComment":%s,"wait":%s,"origin":%s}\n' \
+  "$rid" "$id" "$scope" "$(json "$title")" "$(json "$detail")" "$(json "$cwd")" "$now" "$(json "$top")" "$(json "$prev")" "$wflag" "$(json "$origin")" >>"$adir/requests.jsonl"
 echo "승인 요청 등록($scope): $title — 입력창 위 🙋 카드에서 [승인]/[거절]"
 [[ -n "$wait" ]] && wait_decision "$rid"
 echo "결정되면 이 세션에 메시지가 옵니다(요청 ID: $rid)"
