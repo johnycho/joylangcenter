@@ -1,4 +1,4 @@
-// 보드 머리글(제목·새로고침·고정 해제 버튼)과 접기 안내: 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
+// 상태 화면 머리글(제목·새로고침·고정 해제 버튼)과 접기 안내: 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
 import type { Ui } from './table'
 
 /** 글자 폭: 한글·한자·그림 문자는 두 칸. */
@@ -11,13 +11,15 @@ export function textWidth(s: string): number {
   return n
 }
 
-export const REFRESH_LABEL = '↻ 새로고침'
-export const CLOSE_LABEL = '✕ 고정 해제'
-export const BUSY_LABEL = '⏳ 새로고침 중'
+export const REFRESH_LABEL = '↻ '
+export const CLOSE_LABEL = '✕'
+export const BUSY_LABEL = '⏳'
+/** 새로고침 중 번갈아 보이는 모래시계: 둘 다 두 칸이라 바뀌어도 버튼 폭이 같다 */
+export const BUSY_FRAMES = [BUSY_LABEL, '⌛'] as const
 
-/** 새로고침 버튼 이름: 도는 중이면 `⏳ 새로고침 중`, 좁으면 아이콘만 */
-export function refreshLabelOf(busy: boolean, isShort: boolean): string {
-  return busy ? (isShort ? '⏳' : BUSY_LABEL) : isShort ? '↻' : REFRESH_LABEL
+/** 새로고침 중 버튼 글자: 프레임 네 번마다 모래시계를 뒤집는다 */
+export function busyLabelOf(frame: number): string {
+  return BUSY_FRAMES[Math.floor(frame / 4) % BUSY_FRAMES.length] ?? BUSY_LABEL
 }
 
 /** 새로고침 결과 안내 글(toast) */
@@ -29,15 +31,11 @@ export function refreshToast(error: unknown): string {
 const buttonWidth = (label: string) => textWidth(label) + 4
 
 /**
- * 머리글 배치: 제목과 버튼이 한 줄에 들어가면 inline, 아니면 버튼을 제목 아래 줄로(below),
- * 그래도 좁으면 버튼 이름을 아이콘만(short).
- *
- * @param inner 테두리·안쪽 여백을 뺀 폭
+ * 머리글 오른쪽 버튼 영역 폭: `[↻] [✕]` 가 차지하는 폭으로 고정해 제목 줄이 흔들리지 않게 한다.
+ * `↻` 이름 뒤 빈칸은 두 칸짜리 `⏳` 와 폭을 맞춘다.
  */
-export function headerLayout(title: string, right: string, inner: number, hasClose: boolean): 'inline' | 'below' | 'short' {
-  const buttons = buttonWidth(REFRESH_LABEL) + (hasClose ? 1 + buttonWidth(CLOSE_LABEL) : 0) + (right ? 1 + textWidth(right) : 0)
-  if (textWidth(title) + 2 + buttons <= inner) return 'inline'
-  return buttons <= inner ? 'below' : 'short'
+export function buttonsWidth(hasClose: boolean): number {
+  return buttonWidth(REFRESH_LABEL) + (hasClose ? 1 + buttonWidth(CLOSE_LABEL) : 0)
 }
 
 /** 엔진이 입력창 위 영역에 그리는 접기 토글 `[-]` 안내. 좁으면 빈 문자열. */
@@ -47,39 +45,24 @@ export function collapseHint(inner: number): string {
 }
 
 /**
- * @param busy 새로고침이 도는 중이면 버튼을 `⏳ 새로고침 중` 으로 바꿔 눌린 것을 보인다
- * @param updatedAt 마지막으로 새로 읽은 시각(`HH:MM:SS`) — 버튼 옆에 흐리게 `HH:MM:SS 갱신`(좁아도 초까지)
+ * 제목은 남는 폭에 맞춰 끝을 자르고, 버튼은 늘 첫 줄 오른쪽에 아이콘만으로 둔다.
+ *
+ * @param busy 새로고침이 도는 중이면 `[↻]` 를 모래시계로 바꿔 눌린 것을 보인다(버튼 폭은 그대로)
+ * @param frame 모래시계를 뒤집는 데 쓰는 프레임 번호
  */
-export function BoardHeader({ ui, title, right = '', inner, onRefresh, onClose, busy = false, updatedAt = '' }: { ui: Ui; title: string; right?: string; inner: number; onRefresh: () => void; onClose?: () => void; busy?: boolean; updatedAt?: string }) {
+export function BoardHeader({ ui, title, onRefresh, onClose, busy = false, frame = 0 }: { ui: Ui; title: string; onRefresh: () => void; onClose?: () => void; busy?: boolean; frame?: number }) {
   const { Box, Text, Button } = ui
-  const stamp = busy ? '' : updatedAt ? `${updatedAt} 갱신` : ''
-  const side = [right, stamp].filter(Boolean).join('  ')
-  const layout = headerLayout(title, side, inner, Boolean(onClose))
-  const isShort = layout === 'short'
-  const refreshLabel = refreshLabelOf(busy, isShort)
-  const buttons = (
-    <Box flexDirection="row" columnGap={1} flexShrink={0}>
-      {side && <Text color="subtle">{side}</Text>}
-      <Button key="refresh" label={refreshLabel} hotkey="r" onPress={onRefresh} />
-      {onClose && <Button key="close" label={isShort ? '✕' : CLOSE_LABEL} hotkey="x" onPress={onClose} />}
-    </Box>
-  )
-  const heading = (
-    <Text bold wrap="truncate-end">
-      {title}
-    </Text>
-  )
-  if (layout === 'inline')
-    return (
-      <Box flexDirection="row" justifyContent="space-between">
-        <Box flexShrink={1}>{heading}</Box>
-        {buttons}
-      </Box>
-    )
   return (
-    <Box flexDirection="column">
-      {heading}
-      {buttons}
+    <Box flexDirection="row" justifyContent="space-between">
+      <Box flexShrink={1}>
+        <Text bold wrap="truncate-end">
+          {title}
+        </Text>
+      </Box>
+      <Box flexDirection="row" columnGap={1} flexShrink={0} width={buttonsWidth(Boolean(onClose))}>
+        <Button key="refresh" label={busy ? busyLabelOf(frame) : REFRESH_LABEL} hotkey="r" onPress={onRefresh} />
+        {onClose && <Button key="close" label={CLOSE_LABEL} hotkey="x" onPress={onClose} />}
+      </Box>
     </Box>
   )
 }

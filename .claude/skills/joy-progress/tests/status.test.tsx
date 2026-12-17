@@ -59,7 +59,7 @@ test('/bot-status --pin → 선택지 → 고정(한 줄 안내), 입력창 위 
   expect(text(r)).not.toContain('|')
   const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: PIN_TITLE })).toBeDefined()
-  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ 새로고침' })
+  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ ' })
   const before = counter.runs
   await ui.press({ key: 'refresh' })
   expect(counter.runs).toBeGreaterThan(before)
@@ -86,7 +86,7 @@ test('출력 카드: 여러 mod 이름이 붙은 결과에서도 그리고 [↻]
   const counter = mocks(on)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ plugin: PLUGIN, component: 'CommandOutput', surface: 'terminal', viewport: { columns: 160, rows: 40 }, props: { command: CMD, text: `a+b+${PLUGIN}: 📋 화면 출력: ${NAME}\n\n…`, isErrored: false } } as never)
-  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ 새로고침' })
+  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ ' })
   expect(await ui.find({ type: 'Button', key: 'close' })).toBeUndefined()
   const before = counter.runs
   await ui.press({ key: 'refresh' })
@@ -163,7 +163,7 @@ test('트렌드 호 issue.json Write 와 trend-notify --dry-run 미리보기 카
   await d.unmount()
 })
 
-test('[↻ 새로고침] 을 누르면 다시 읽고 초까지 갱신 시각·안내를 보인다', async ($, on) => {
+test('[↻] 을 누르면 다시 읽고 결과 안내를 보이며 버튼은 첫 줄 그대로', async ($, on) => {
   const counter = mocks(on)
   const toasts: string[] = []
   on('ui.toast', (_, e) => {
@@ -173,15 +173,16 @@ test('[↻ 새로고침] 을 누르면 다시 읽고 초까지 갱신 시각·�
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   await $.command.run({ command: CMD, args: '--pin' })
   const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /\d\d:\d\d:\d\d 갱신$/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /갱신$/ })).toBeUndefined()
   const before = counter.runs
   await ui.press({ key: 'refresh' })
   expect(counter.runs).toBeGreaterThan(before)
   expect(toasts.some(t => t === '↻ 새로고침했습니다' || t.startsWith('⚠️ 새로고침 실패'))).toBe(true)
   await ui.unmount()
   const after = await $.ui.mount({ ...band(160), surface: 'terminal' })
-  if (toasts.includes('↻ 새로고침했습니다')) expect(await after.find({ type: 'Text', text: /\d\d:\d\d:\d\d 갱신$/ })).toBeDefined()
-  expect((await after.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ 새로고침' })
+  // 머리글에는 갱신 시각을 두지 않는다
+  expect(await after.find({ type: 'Text', text: /갱신$/ })).toBeUndefined()
+  expect((await after.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ ' })
   await after.unmount()
 })
 
