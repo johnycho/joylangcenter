@@ -15,6 +15,9 @@ const DAY = 86_400
 /**
  * mod 가 Claude 에 넣는 프롬프트 앞 표시. 사용자 메시지가 아니므로 피드백 원장 기록 훅이 이 표시로 시작하는 프롬프트를 기록하지 않는다.
  */
+/** 함께 기다리기·확인 창 지시 선점의 유효 시간 */
+const CLAIM_MS = 120_000
+
 export const MOD_MARK = '[mod:joy-progress]'
 
 export function requestsFile(home: string): string {
@@ -164,10 +167,13 @@ export function isOutside(origin: string | undefined, roots: string[]): boolean 
 export async function mirrorWait($: Dollar, key: string, prompt: string): Promise<void> {
   try {
     const me = await $.session.id()
-    const owner = (await $.store.get(`mirror:${key}`)) as string | undefined
-    if (owner) return
-    await $.store.set(`mirror:${key}`, me)
-    if ((await $.store.get(`mirror:${key}`)) !== me) return
+    const now = await $.clock.now()
+    // 선점은 2분 동안만 유효하다 — 맡은 세션이 닫히거나 지시를 처리하지 못하면 다른 세션이 다시 맡는다
+    const held = (await $.store.get(`mirror:${key}`)) as { owner?: string; at?: number } | string | undefined
+    if (held && typeof held === 'object' && held.at && now - held.at < CLAIM_MS) return
+    await $.store.set(`mirror:${key}`, { owner: me, at: now })
+    const got = (await $.store.get(`mirror:${key}`)) as { owner?: string } | undefined
+    if (got?.owner !== me) return
     void $.prompt.submit({ text: `${MOD_MARK} ${prompt}` })
   } catch {
     // 저장소·프롬프트를 못 쓰면 함께 기다리지 않는다(요청한 세션은 그대로 기다린다)
