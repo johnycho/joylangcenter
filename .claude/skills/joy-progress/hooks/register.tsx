@@ -16,7 +16,7 @@ import type { BoardSpec } from './board'
 import { AnswerDraftCard, BlockedCard, DraftCard, addDraft, bashDrafts, blockedReason, callNeedsCard, draftsFromText, draftsFromToolCall, inputDraft, parseAnswerDrafts } from './drafts'
 import type { DraftDoc } from './drafts'
 import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFindings, parseIncoming } from './messages'
-import { BoardHeader, collapseHint } from './header'
+import { BoardHeader, collapseHint, refreshToast } from './header'
 import { EMPTY, Table } from './table'
 import type { Cell, Col, Part, Ui } from './table'
 
@@ -34,6 +34,12 @@ const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
 const active = atom({ plugin: 'joy-progress', key: 'active' } as const, false)
 /** /board --pin 으로 고정한 절(쉼표로 이음), 없으면 빈 문자열 */
 const pin = atom({ plugin: 'joy-progress', key: 'pin' } as const, '')
+// [↻ 새로고침] 을 누른 뒤 다시 읽는 중인지, 마지막으로 다 읽은 시각(ms)
+const refreshBusy = atom({ plugin: 'joy-progress', key: 'refreshBusy' } as const, false)
+const refreshedAt = atom({ plugin: 'joy-progress', key: 'refreshedAt' } as const, 0)
+
+/** 새로고침한 시각(`HH:MM:SS`), 아직이면 빈 문자열 */
+const stampOf = (ms: number) => (ms ? new Date(ms).toTimeString().slice(0, 8) : '')
 // 리뷰 형식이 아닌 하위 에이전트 결과(실행 기록 아래 카드)와, 백그라운드 결과를 원래 실행 기록에 붙이려고 둔 하위 에이전트 id → tool_use_id
 const agentResults = atom({ plugin: 'joy-progress', key: 'agentResults' } as const, [] as AgentResult[], { shape: 'agentResults-1' })
 const spawned = atom({ plugin: 'joy-progress', key: 'spawned' } as const, [] as SpawnedAgent[])
@@ -181,7 +187,7 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
-function JoyView({ ui, s, sections, avail, onRefresh, onClose }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number; onRefresh: () => void; onClose?: () => void }) {
+function JoyView({ ui, s, sections, avail, onRefresh, onClose, busy, updatedAt }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number; onRefresh: () => void; onClose?: () => void; busy?: boolean; updatedAt?: string }) {
   const { Box, Text } = ui
   const now = s.readAt
   const rows: Cell[][] = s.automations.map(a => [
@@ -193,7 +199,7 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose }: { ui: Ui; s: Jo
   const warnings = sections.includes('warn') ? warningsOf(s) : []
   return (
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
-      <BoardHeader ui={ui} title={`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`} right={`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`} inner={avail - 4} onRefresh={onRefresh} onClose={onClose} />
+      <BoardHeader ui={ui} title={`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`} right={`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`} inner={avail - 4} onRefresh={onRefresh} onClose={onClose} busy={busy} updatedAt={updatedAt} />
       {sections.includes('auto') && (rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />)}
       {sections.includes('auto') && rows.length > 0 && (
         <Text color="subtle" wrap="wrap">
@@ -282,6 +288,25 @@ export function trendIssueMarkdown(text: string): { title: string; body: string 
   return { title: o.topic, body }
 }
 
+
+/** [↻ 새로고침]: 바로 진행 중 표시 → 다시 읽고 → 시각 기록·결과 안내. 이미 돌고 있으면 또 돌리지 않는다. */
+async function manualRefresh($: EngineInterface): Promise<void> {
+  if (await read($, refreshBusy)) return
+  await update($, refreshBusy, () => true)
+  let error: unknown
+  try {
+    await refresh($)
+    const s = await read($, joy)
+    if (s?.error) throw new Error(s.error.split('\n')[0])
+    const now = await $.clock.now()
+    await update($, refreshedAt, () => now)
+  } catch (err) {
+    error = err ?? 'unknown'
+  } finally {
+    await update($, refreshBusy, () => false)
+  }
+  void $.ui.toast(refreshToast(error))
+}
 
 /** 이 세션이 이 mod 가 동작할 세션인지(session.start 가 정한다) */
 let isActive = false
@@ -401,11 +426,11 @@ export const register: Register = on => {
         )}
         {show && !s && (
           <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} width={Math.max(40, e.props.bodyColumns)}>
-            <BoardHeader ui={ui} title="🤖 joy-bot 자동화" inner={Math.max(40, e.props.bodyColumns) - 4} onRefresh={() => void refresh($)} onClose={() => void update($, pin, () => '')} />
+            <BoardHeader ui={ui} title="🤖 joy-bot 자동화" inner={Math.max(40, e.props.bodyColumns) - 4} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} updatedAt={stampOf(await read($, refreshedAt))} onClose={() => void update($, pin, () => '')} />
             <Text color="subtle">읽는 중…</Text>
           </Box>
         )}
-        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void refresh($)} onClose={pinnedSections.length > 0 ? () => void update($, pin, () => '') : undefined} />}
+        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} updatedAt={stampOf(await read($, refreshedAt))} onClose={pinnedSections.length > 0 ? () => void update($, pin, () => '') : undefined} />}
       </Box>
     )
   })
@@ -420,7 +445,7 @@ export const register: Register = on => {
     const { Box } = ui
     return (
       <Box marginY={1}>
-        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} onRefresh={() => void refresh($)} />
+        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} updatedAt={stampOf(await read($, refreshedAt))} />
       </Box>
     )
   })

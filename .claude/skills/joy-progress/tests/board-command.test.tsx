@@ -160,3 +160,25 @@ test('트렌드 호 issue.json Write 와 trend-notify --dry-run 미리보기 카
   expect(await d.find({ type: 'Text', text: '📰 JOY 매거진 · Vol.3' })).toBeDefined()
   await d.unmount()
 })
+
+test('[↻ 새로고침] 을 누르면 다시 읽고 초까지 갱신 시각·안내를 보인다', async ($, on) => {
+  const counter = mocks(on)
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(String((e as { text?: unknown }).text ?? ''))
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'board', args: `${ARG} --pin` })
+  const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /\d\d:\d\d:\d\d 갱신$/ })).toBeUndefined()
+  const before = counter.runs
+  await ui.press({ key: 'refresh' })
+  expect(counter.runs).toBeGreaterThan(before)
+  expect(toasts.some(t => t === '↻ 새로고침했습니다' || t.startsWith('⚠️ 새로고침 실패'))).toBe(true)
+  await ui.unmount()
+  const after = await $.ui.mount({ ...band(160), surface: 'terminal' })
+  if (toasts.includes('↻ 새로고침했습니다')) expect(await after.find({ type: 'Text', text: /\d\d:\d\d:\d\d 갱신$/ })).toBeDefined()
+  expect((await after.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ 새로고침' })
+  await after.unmount()
+})

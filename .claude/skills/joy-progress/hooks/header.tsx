@@ -13,6 +13,17 @@ export function textWidth(s: string): number {
 
 export const REFRESH_LABEL = '↻ 새로고침'
 export const CLOSE_LABEL = '✕ 고정 해제'
+export const BUSY_LABEL = '⏳ 새로고침 중'
+
+/** 새로고침 버튼 이름: 도는 중이면 `⏳ 새로고침 중`, 좁으면 아이콘만 */
+export function refreshLabelOf(busy: boolean, isShort: boolean): string {
+  return busy ? (isShort ? '⏳' : BUSY_LABEL) : isShort ? '↻' : REFRESH_LABEL
+}
+
+/** 새로고침 결과 안내 글(toast) */
+export function refreshToast(error: unknown): string {
+  return error === undefined ? '↻ 새로고침했습니다' : `⚠️ 새로고침 실패: ${String(error instanceof Error ? error.message : error).slice(0, 160)}`
+}
 
 /** 터미널 버튼은 `[ 이름 ]` 으로 그려 이름보다 네 칸 넓다. */
 const buttonWidth = (label: string) => textWidth(label) + 4
@@ -35,14 +46,21 @@ export function collapseHint(inner: number): string {
   return inner >= 70 ? hint : ''
 }
 
-export function BoardHeader({ ui, title, right = '', inner, onRefresh, onClose }: { ui: Ui; title: string; right?: string; inner: number; onRefresh: () => void; onClose?: () => void }) {
+/**
+ * @param busy 새로고침이 도는 중이면 버튼을 `⏳ 새로고침 중` 으로 바꿔 눌린 것을 보인다
+ * @param updatedAt 마지막으로 새로 읽은 시각(`HH:MM:SS`) — 버튼 옆에 흐리게 `HH:MM:SS 갱신`(좁아도 초까지)
+ */
+export function BoardHeader({ ui, title, right = '', inner, onRefresh, onClose, busy = false, updatedAt = '' }: { ui: Ui; title: string; right?: string; inner: number; onRefresh: () => void; onClose?: () => void; busy?: boolean; updatedAt?: string }) {
   const { Box, Text, Button } = ui
-  const layout = headerLayout(title, right, inner, Boolean(onClose))
+  const stamp = busy ? '' : updatedAt ? `${updatedAt} 갱신` : ''
+  const side = [right, stamp].filter(Boolean).join('  ')
+  const layout = headerLayout(title, side, inner, Boolean(onClose))
   const isShort = layout === 'short'
+  const refreshLabel = refreshLabelOf(busy, isShort)
   const buttons = (
     <Box flexDirection="row" columnGap={1} flexShrink={0}>
-      {right && <Text color="subtle">{right}</Text>}
-      <Button key="refresh" label={isShort ? '↻' : REFRESH_LABEL} hotkey="r" onPress={onRefresh} />
+      {side && <Text color="subtle">{side}</Text>}
+      <Button key="refresh" label={refreshLabel} hotkey="r" onPress={onRefresh} />
       {onClose && <Button key="close" label={isShort ? '✕' : CLOSE_LABEL} hotkey="x" onPress={onClose} />}
     </Box>
   )
