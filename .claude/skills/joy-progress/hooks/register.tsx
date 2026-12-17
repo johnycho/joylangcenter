@@ -5,6 +5,7 @@
 //   - /board [auto,warn] [--pin|--off|--help]: 자동화·경고를 골라 대화창에 출력하거나 입력창 위에 고정
 //   - 선택지 질문·계획 승인 창이 떠 있는 동안 대기 줄과 운영체제 알림
 // Orca·상태 파일·git 은 읽기만 한다.
+//   - 작업용 경로의 초안(작업 지시서·커밋 메시지·Jira·Confluence·메시지·마크다운)을 실행 기록 아래 카드로
 //   - 받은 메시지(하위 에이전트·다른 세션)를 접힌 한 줄 대신 펼친 카드로, 리뷰 형식이 아닌 하위 에이전트 결과는 실행 기록 아래 카드로
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
@@ -12,6 +13,8 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { AgentResult, AutomationRow, JoyState, SpawnedAgent } from '../types'
 import { printedSections, runBoard, sectionsOf } from './board'
 import type { BoardSpec } from './board'
+import { DraftCard, addDraft, draftsFromText, draftsFromToolCall } from './drafts'
+import type { DraftDoc } from './drafts'
 import { AgentResultCard, IncomingCard, isReviewFormat, parseAgentResult, parseIncoming } from './messages'
 import { EMPTY, Table } from './table'
 import type { Cell, Col, Part, Ui } from './table'
@@ -33,6 +36,8 @@ const pin = atom({ plugin: 'joy-progress', key: 'pin' } as const, '')
 // 리뷰 형식이 아닌 하위 에이전트 결과(실행 기록 아래 카드)와, 백그라운드 결과를 원래 실행 기록에 붙이려고 둔 하위 에이전트 id → tool_use_id
 const agentResults = atom({ plugin: 'joy-progress', key: 'agentResults' } as const, [] as AgentResult[], { shape: 'agentResults-1' })
 const spawned = atom({ plugin: 'joy-progress', key: 'spawned' } as const, [] as SpawnedAgent[])
+// 작업용 경로의 초안(작업 지시서·커밋 메시지·Jira·Confluence·메시지·마크다운). 같은 파일은 최신 것만
+const docs = atom({ plugin: 'joy-progress', key: 'docs' } as const, [] as DraftDoc[], { shape: 'docs-1' })
 
 async function saveAgentResult($: EngineInterface, a: { toolUseId: string; type: string; description: string }, text: string): Promise<void> {
   if (!text.trim() || isReviewFormat(text)) return
@@ -173,8 +178,8 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
-function JoyView({ ui, s, sections, avail }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number }) {
-  const { Box, Text } = ui
+function JoyView({ ui, s, sections, avail, onRefresh, onClose }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number; onRefresh: () => void; onClose?: () => void }) {
+  const { Box, Text, Button } = ui
   const now = s.readAt
   const rows: Cell[][] = s.automations.map(a => [
     { text: `${a.enabled ? '' : '⏸ '}${a.name}`, bold: true, color: a.enabled ? undefined : 'subtle' },
@@ -187,7 +192,11 @@ function JoyView({ ui, s, sections, avail }: { ui: Ui; s: JoyState; sections: Bo
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
       <Box flexDirection="row" justifyContent="space-between">
         <Text bold>{`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`}</Text>
-        <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
+        <Box flexDirection="row" columnGap={1}>
+          <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
+          <Button key="refresh" label="새로고침" hotkey="r" onPress={onRefresh} />
+          {onClose && <Button key="close" label="고정 해제" hotkey="x" onPress={onClose} />}
+        </Box>
       </Box>
       {sections.includes('auto') && (rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />)}
       {sections.includes('auto') && rows.length > 0 && (
@@ -302,6 +311,14 @@ export const register: Register = on => {
       const status = (ran.result as { status?: string } | undefined)?.status
       if (status === undefined || status === 'completed') await saveAgentResult($, { toolUseId: e.tool_use_id, type: e.subagent_type ?? 'agent', description: e.description }, ran.text ?? '')
     }
+    if (ran.deny === undefined && !ran.isError && (e.tool === 'Write' || e.tool === 'Read' || e.tool === 'Bash')) {
+      const readText = e.tool === 'Read' ? (ran.result as { file?: { content?: unknown } } | undefined)?.file?.content : undefined
+      const found = await draftsFromToolCall({ ...(e as unknown as Record<string, unknown>), tool: e.tool, readText: typeof readText === 'string' ? readText : undefined }, p => $.fs.read(p), (await $.env.get('HOME')) ?? '')
+      for (const d of found) {
+        const one: DraftDoc = { ...d, toolUseId: e.tool_use_id, at: await $.clock.now() }
+        await update($, docs, list => addDraft(list, one))
+      }
+    }
     const command = e.tool === 'Bash' ? e.command : ''
     // git 상태·계정·자동화·실패 표시가 바뀌는 명령 뒤에만 다시 읽는다(파일 편집마다 orca 를 부르지 않게)
     if (/git\s|gh\s+auth|orca\s+automations|-failed/.test(command)) void refresh($)
@@ -327,7 +344,7 @@ export const register: Register = on => {
             {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
           </Text>
         )}
-        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} />}
+        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void refresh($)} onClose={pinnedSections.length > 0 ? () => void update($, pin, () => '') : undefined} />}
       </Box>
     )
   })
@@ -342,7 +359,7 @@ export const register: Register = on => {
     const { Box } = ui
     return (
       <Box marginY={1}>
-        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} />
+        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} onRefresh={() => void refresh($)} />
       </Box>
     )
   })
@@ -364,18 +381,24 @@ export const register: Register = on => {
     return out
   })
 
-  // 리뷰 형식이 아닌 하위 에이전트 결과를 그 실행 기록 아래 카드로 보여 준다
+  // 리뷰 형식이 아닌 하위 에이전트 결과와 초안을 그 실행 기록 아래 카드로 보여 준다
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
-    if (e.props.tool !== 'Agent' || e.props.isRunning || !(await read($, active))) return next(e)
-    const r = (await read($, agentResults)).find(x => x.toolUseId === e.props.tool_use_id)
-    if (!r) return next(e)
+    if (!/^(Agent|Write|Read|Bash)$/.test(e.props.tool) || e.props.isRunning || !(await read($, active))) return next(e)
+    const id = e.props.tool_use_id
+    const r = e.props.tool === 'Agent' ? (await read($, agentResults)).find(x => x.toolUseId === id) : undefined
+    const ds = e.props.tool === 'Agent' ? [] : (await read($, docs)).filter(x => x.toolUseId === id)
+    if (!r && ds.length === 0) return next(e)
     const ui = $.ui.resolve(e)
     const { Box } = ui
+    const width = Math.max(40, (e.viewport?.columns ?? 100) - 4)
     const row = await next(e)
     return (
       <Box flexDirection="column">
         {row}
-        <AgentResultCard ui={ui} r={r} width={Math.max(40, (e.viewport?.columns ?? 100) - 4)} />
+        {r && <AgentResultCard ui={ui} r={r} width={width} />}
+        {ds.map(d => (
+          <DraftCard key={d.path || d.toolUseId} ui={ui} d={d} width={width} />
+        ))}
       </Box>
     )
   })
@@ -386,6 +409,20 @@ export const register: Register = on => {
     if (!e.props.from && !e.props.text.includes('<cross-session-message')) return next(e)
     const m = parseIncoming(e.props.text, e.props.from?.name ?? '', e.props.origin.kind)
     if (m.lines.length === 0) return next(e)
-    return <IncomingCard ui={$.ui.resolve(e)} icon={m.icon} from={m.from} text={m.lines.join('\n')} more={m.more} width={Math.max(40, (e.viewport?.columns ?? 100) - 4)} />
+    const ui = $.ui.resolve(e)
+    const width = Math.max(40, (e.viewport?.columns ?? 100) - 4)
+    const card = <IncomingCard ui={ui} icon={m.icon} from={m.from} text={m.lines.join('\n')} more={m.more} width={width} />
+    // 메시지에 작업용 경로의 초안 파일이 나오면 읽어 바로 아래에 붙인다
+    const found = await draftsFromText(e.props.text, p => $.fs.read(p), (await $.env.get('HOME')) ?? '')
+    if (found.length === 0) return card
+    const { Box } = ui
+    return (
+      <Box flexDirection="column">
+        {card}
+        {found.map(d => (
+          <DraftCard key={d.path} ui={ui} d={d} width={width} />
+        ))}
+      </Box>
+    )
   })
 }

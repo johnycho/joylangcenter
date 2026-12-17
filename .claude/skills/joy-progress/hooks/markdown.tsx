@@ -86,8 +86,9 @@ export function parseMarkdown(text: string): Block[] {
     if (li) {
       const depth = Math.floor((li[1] ?? '').replace(/\t/g, '  ').length / 2)
       const mark = li[2] ?? '-'
-      const bullet = /\d/.test(mark) ? mark : depth === 0 ? '•' : '◦'
-      push({ kind: 'list', depth, bullet, text: li[3] ?? '' })
+      const box = (li[3] ?? '').match(/^\[([ xX])\]\s+(.*)$/)
+      const bullet = box ? (box[1] === ' ' ? '☐' : '☑') : /\d/.test(mark) ? mark : depth === 0 ? '•' : '◦'
+      push({ kind: 'list', depth, bullet, text: box ? box[2] ?? '' : li[3] ?? '' })
       continue
     }
     push({ kind: 'para', text: line.trim() })

@@ -34,6 +34,21 @@ export type AgentResult = {
   at: number
 }
 
+/** 초안 카드 한 건(공용 hooks/drafts.tsx 의 DraftDoc 과 같은 모양). */
+export type DraftDoc = {
+  toolUseId: string
+  reportId?: string
+  kind: 'spec' | 'commit' | 'jira' | 'confluence' | 'message' | 'markdown'
+  icon: string
+  label: string
+  path: string
+  file: string
+  title: string
+  body: string
+  missing?: boolean
+  at: number
+}
+
 /** agent.spawn 으로 본 하위 에이전트. */
 export type SpawnedAgent = { agentId: string; toolUseId: string; type: string; description?: string }
 
@@ -52,6 +67,8 @@ declare module 'claude-code' {
       agentResults: Shaped<AgentResult[]>
       /** 하위 에이전트 id → 그 Agent 호출의 tool_use_id */
       spawned: SpawnedAgent[]
+      /** 초안 카드, 최근 20건(같은 파일은 최신 것만) */
+      docs: Shaped<DraftDoc[]>
     }
   }
 }
