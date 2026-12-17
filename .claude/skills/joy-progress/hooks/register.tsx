@@ -15,8 +15,8 @@ import { isPrintedOutput, runStatus } from './status-command'
 import { AnswerDraftCard, BlockedCard, DraftCard, addDraft, bashDrafts, blockedReason, callNeedsCard, draftsFromText, draftsFromToolCall, inputDraft, parseAnswerDrafts } from './drafts'
 import type { DraftDoc } from './drafts'
 import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFindings, parseIncoming } from './messages'
-import { BoardHeader, collapseHint, refreshToast } from './header'
-import { EMPTY, Table } from './table'
+import { BoardHeader, buttonsWidth, collapseHint, refreshToast } from './header'
+import { EMPTY, Table, cellWidth, fitBoxWidth } from './table'
 import type { Cell, Col, Part, Ui } from './table'
 
 type Dollar = EngineInterface
@@ -194,10 +194,13 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame }: { ui: Ui; s:
   ])
   // 경고(실패 표시·미커밋·gh 계정·조회 실패 각 줄)는 이 표에 늘 함께 보인다
   const warnings = warningsOf(s)
+  const title = `🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`
+  // 넓은 화면에서는 내용(표·머리글) 폭에서 멈추고, 좁으면 화면 폭에 맞춘다. 범례·경고 줄은 그 폭 안에서 줄바꿈한다
+  const outer = fitBoxWidth(avail, [{ cols: COLS, rows }], [cellWidth(title) + buttonsWidth(Boolean(onClose)) + 1])
   return (
-    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
-      <BoardHeader ui={ui} title={`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`} onRefresh={onRefresh} onClose={onClose} busy={busy} frame={frame} />
-      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />}
+    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={outer}>
+      <BoardHeader ui={ui} title={title} onRefresh={onRefresh} onClose={onClose} busy={busy} frame={frame} />
+      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} />}
       {rows.length > 0 && (
         <Text color="subtle" wrap="wrap">
           {LEGEND}
@@ -208,7 +211,7 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame }: { ui: Ui; s:
           {w.text}
         </Text>
       ))}
-      {onClose && collapseHint(avail - 4) && <Text color="inactive">{collapseHint(avail - 4)}</Text>}
+      {onClose && collapseHint(outer - 4) && <Text color="inactive">{collapseHint(outer - 4)}</Text>}
     </Box>
   )
 }

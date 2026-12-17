@@ -83,6 +83,23 @@ export function layoutColumns(cols: Col[], avail: number): { shown: number[]; wi
   return { shown, widths, gap: GAP_MIN }
 }
 
+/** 표를 내용 폭으로 그릴 때의 폭: 열마다 내용 폭, 열 사이는 세로줄 양옆 한 칸씩, 그림 문자 보정 포함. */
+export function naturalWidth(cols: Col[], rows: Cell[][]): number {
+  if (rows.length === 0) return 0
+  const widths = measureColumns(cols, rows).map(c => c.width)
+  const slack = rows.reduce((n, r) => Math.max(n, wideCount(r)), 0)
+  return widths.reduce((a, w) => a + w, 0) + Math.max(0, widths.length - 1) * (GAP_MIN * 2 + 1) + slack
+}
+
+/**
+ * 표를 담는 테두리 상자 폭(테두리·안쪽 여백 4칸 포함): 화면이 넓으면 내용 폭에서 멈추고, 좁으면 화면 폭에 맞춘다.
+ * `lines` 는 상자 안에 표와 함께 보이는 한 줄 글들의 폭으로, 상자가 그보다 좁아지지 않게 한다.
+ */
+export function fitBoxWidth(screen: number, tables: { cols: Col[]; rows: Cell[][] }[], lines: number[] = []): number {
+  const content = Math.max(0, ...lines, ...tables.map(t => naturalWidth(t.cols, t.rows)))
+  return Math.min(screen, Math.max(40, content + 4))
+}
+
 export const EMPTY: Part = { text: '—', color: 'inactive' }
 
 

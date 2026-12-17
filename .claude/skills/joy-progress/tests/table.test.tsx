@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { cellWidth, layoutColumns, linesOf, measureColumns, multiLine, wideCount } from '../hooks/table'
+import { cellWidth, fitBoxWidth, layoutColumns, linesOf, measureColumns, multiLine, wideCount } from '../hooks/table'
 
 test('여러 줄 칸: 줄 나누기와 그림 문자 수는 줄마다 센 최대값', async () => {
   expect(linesOf({ text: 'a' })).toEqual([[{ text: 'a' }]])
@@ -38,4 +38,17 @@ test('열 폭은 내용에 맞춘다: 긴 열은 넓게, 짧은 열은 좁게, �
   expect(tight.widths[2]).toBe(4)
   // 더 좁으면 drop 이 큰 열부터 숨긴다
   expect(layoutColumns(m, 35).shown).toEqual([0, 1, 3])
+})
+
+test('상자 폭: 넓은 화면에서는 내용 폭에서 멈추고 좁은 화면에서는 화면 폭에 맞춘다', () => {
+  const cols = [{ title: '이름', width: 11 }, { title: '상태', width: 26 }]
+  const rows = [[{ text: 'abc-1234' }, { text: '#1168 👥 1/2' }]]
+  const wide = fitBoxWidth(300, [{ cols, rows }])
+  expect(wide).toBeLessThan(100)
+  expect(wide).toBeGreaterThanOrEqual(40)
+  expect(fitBoxWidth(200, [{ cols, rows }])).toBe(wide)
+  expect(fitBoxWidth(30, [{ cols, rows }])).toBe(30)
+  expect(fitBoxWidth(50, [{ cols, rows: [[{ text: 'a'.repeat(30) }, { text: 'b'.repeat(30) }]] }])).toBe(50)
+  // 함께 보이는 한 줄 글이 더 길면 그 폭까지 넓힌다
+  expect(fitBoxWidth(300, [{ cols, rows }], [90])).toBe(94)
 })
