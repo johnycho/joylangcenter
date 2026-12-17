@@ -182,3 +182,27 @@ test('[↻ 새로고침] 을 누르면 다시 읽고 초까지 갱신 시각·�
   expect((await after.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ 새로고침' })
   await after.unmount()
 })
+
+test('고정 보드가 입력창 위 영역 한도의 절반 이하(노드·깊이·크기)', async ($, on) => {
+  mocks(on)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'board', args: `${ARG} --pin` })
+  const ui = await $.ui.mount({ ...band(200), surface: 'terminal' })
+  const tree = await ui.drawn()
+  let nodes = 0
+  let depth = 0
+  const walk = (n: unknown, d: number) => {
+    if (n === null || typeof n !== 'object') return
+    if (Array.isArray(n)) return n.forEach(c => walk(c, d))
+    nodes++
+    depth = Math.max(depth, d)
+    for (const c of (n as { children?: unknown[] }).children ?? []) walk(c, d + 1)
+  }
+  walk(tree, 1)
+  const chars = JSON.stringify(tree).length
+  console.log(`MEASURE ${PLUGIN} nodes=${nodes} depth=${depth} chars=${chars}`)
+  expect(depth).toBeLessThanOrEqual(16)
+  expect(nodes).toBeLessThanOrEqual(10_000)
+  expect(chars).toBeLessThanOrEqual(50_000)
+  await ui.unmount()
+})

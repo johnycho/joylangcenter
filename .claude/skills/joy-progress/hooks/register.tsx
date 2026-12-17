@@ -323,6 +323,16 @@ async function recover($: EngineInterface): Promise<void> {
   isActive = cwd === root || cwd.startsWith(`${root}/`)
 }
 
+/** 지금 세션이 이 mod 가 동작할 세션인지: 모듈을 다시 불러왔으면 세션 폴더로 다시 판단한다. 판단할 수 없으면 false */
+async function isActiveNow($: Parameters<typeof recover>[0]): Promise<boolean> {
+  try {
+    await recover($)
+  } catch {
+    return false
+  }
+  return isActive
+}
+
 export const register: Register = on => {
   let timers: Timer[] = []
 
@@ -406,7 +416,8 @@ export const register: Register = on => {
 
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!(await read($, active)) || e.props.hasSurvey) return next(e)
+    // 이 mod 가 생기기 전부터 열려 있던 세션처럼 session.start 가 이 판정을 남기지 못했으면 세션 폴더로 다시 판단한다
+    if (!((await read($, active)) || (await isActiveNow($))) || e.props.hasSurvey) return next(e)
     const s = await read($, joy)
     const wait = await read($, waiting)
     const frame = await read($, tick)

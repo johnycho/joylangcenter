@@ -106,14 +106,26 @@ export function wideCount(row: Cell[]): number {
   return most
 }
 
+/** 글자 모양(색·굵기·링크)이 같은 이웃 조각을 하나로 합친다(그릴 노드 수를 줄인다). */
+export function mergeParts(parts: Part[]): Part[] {
+  const out: Part[] = []
+  for (const p of parts) {
+    const last = out[out.length - 1]
+    if (last && !last.href && !p.href && last.color === p.color && Boolean(last.bold) === Boolean(p.bold)) out[out.length - 1] = { ...last, text: last.text + p.text }
+    else out.push(p)
+  }
+  return out
+}
+
 export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Cell[][]; avail: number }) {
   const { Box, Text, Link } = ui
   const slack = rows.reduce((n, r) => Math.max(n, wideCount(r)), 0)
   const { shown, widths, gap } = layoutColumns(measureColumns(cols, rows), Math.max(10, avail - slack))
-  const partsLine = (parts: Part[], isHead: boolean) => {
-    return (parts.length > 0 ? parts : [{ text: '' }]).map((p, i) => {
+  // 입력창 위 영역은 노드 수·깊이·크기 한도가 있어, 칸은 너비를 정한 Box 하나와 그 안의 글자만으로 그린다
+  const partsLine = (parts: Part[], isHead: boolean) =>
+    mergeParts(parts.length > 0 ? parts : [{ text: '' }]).map((p, i) => {
       const text = (
-        <Text key={String(i)} wrap="truncate-end" color={isHead ? 'subtle' : p.color} bold={isHead || p.bold} underline={Boolean(p.href)}>
+        <Text key={String(i)} wrap="truncate-end" color={isHead ? 'subtle' : p.color} bold={isHead || p.bold || undefined} underline={p.href ? true : undefined}>
           {p.text}
         </Text>
       )
@@ -125,34 +137,37 @@ export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Ce
         text
       )
     })
-  }
+  const pad = ' '.repeat(gap)
   // 행 높이는 그 행에서 줄이 가장 많은 칸에 맞추고, 다른 칸은 첫 줄에 둔다. 세로줄도 그 높이만큼 긋는다
   const line = (cells: Cell[], isHead: boolean, key: string) => {
     const height = shown.reduce((most, ci) => Math.max(most, linesOf(cells[ci]).length), 1)
+    const sep = Array.from({ length: height }, () => `${pad}│${pad}`).join('\n')
     return (
       <Box key={key} flexDirection="row">
-        {shown.map((ci, k) => {
-          const c = cols[ci]
-          return (
-            <Box key={c?.title ?? String(ci)} flexDirection="row" flexShrink={0}>
-              {k > 0 && (
-                <Box paddingX={gap} flexDirection="column">
-                  {Array.from({ length: height }, (_, row) => (
-                    <Text key={String(row)} color="inactive">
-                      │
-                    </Text>
-                  ))}
-                </Box>
-              )}
-              <Box flexDirection="column" width={widths[k]} flexShrink={0}>
-                {linesOf(cells[ci]).map((parts, row) => (
+        {shown.flatMap((ci, k) => {
+          const lines = linesOf(cells[ci])
+          const cell =
+            lines.length === 1 ? (
+              <Box key={`c${String(ci)}`} flexDirection="row" width={widths[k]} flexShrink={0}>
+                {partsLine(lines[0] ?? [], isHead)}
+              </Box>
+            ) : (
+              <Box key={`c${String(ci)}`} flexDirection="column" width={widths[k]} flexShrink={0}>
+                {lines.map((parts, row) => (
                   <Box key={String(row)} flexDirection="row">
                     {partsLine(parts, isHead)}
                   </Box>
                 ))}
               </Box>
-            </Box>
-          )
+            )
+          return k === 0
+            ? [cell]
+            : [
+                <Text key={`s${String(ci)}`} color="inactive">
+                  {sep}
+                </Text>,
+                cell,
+              ]
         })}
       </Box>
     )
