@@ -247,8 +247,22 @@ async function isActiveSession($: EngineInterface): Promise<boolean> {
   return inside(await $.session.cwd(), `${(await $.env.get('HOME')) ?? ''}/Documents/joylangcenter`)
 }
 
+/** 이 세션이 이 mod 가 동작할 세션인지(session.start 가 정한다) */
+let isActive = false
+let recovered = false
+
+/** 모듈을 다시 불러오면(파일 수정) 모듈 변수는 비고 session.start 는 다시 오지 않으므로, 처음 쓸 때 세션 폴더로 다시 정한다. */
+async function recover($: EngineInterface): Promise<void> {
+  if (isActive || recovered) return
+  recovered = true
+  const home = (await $.env.get('HOME')) ?? ''
+  root = `${home}/Documents/joylangcenter`
+  botDir = `${home}/.orca/bots/joy-bot`
+  const cwd = await $.session.cwd()
+  isActive = cwd === root || cwd.startsWith(`${root}/`)
+}
+
 export const register: Register = on => {
-  let isActive = false
   let timers: Timer[] = []
 
   on('session.start', async ($, e, next) => {
@@ -280,16 +294,18 @@ export const register: Register = on => {
 
   // 세 mod 가 같은 이름(/board)을 쓰므로, 자기 레포 세션이 아니면 다음 mod 에 넘긴다.
   // 다시 불러온 직후 session.start 가 끝나기 전이면 isActive 가 비어 있어 세션 폴더로 직접 판단한다.
-  on('command.run', { command: 'board' }, async ($, e, next) =>
-    !(isActive || (await isActiveSession($))) ? next(e) : runBoard($, BOARD, e.args, {
+  on('command.run', { command: 'board' }, async ($, e, next) => {
+    await recover($)
+    return !(isActive || (await isActiveSession($))) ? next(e) : runBoard($, BOARD, e.args, {
       getPin: () => read($, pin),
       setPin: async p => void (await update($, pin, () => p)),
       refresh: () => refresh($),
       summary: sections => summary($, sections),
-    }),
-  )
+    })
+  })
 
   on('tool.call', async ($, e, next) => {
+    await recover($)
     if (!isActive) return next(e)
     if (e.tool === 'AskUserQuestion' || e.tool === 'ExitPlanMode') {
       const what = e.tool === 'ExitPlanMode' ? '계획 승인 대기' : '선택 대기'
@@ -329,7 +345,8 @@ export const register: Register = on => {
     const frame = await read($, tick)
     // 평소에는 숨기고, 고정했거나 경고가 있거나 실행 중일 때만 보인다(고정하지 않았으면 두 절 모두)
     const pinnedSections = sectionsOf(BOARD, await read($, pin))
-    const show = Boolean(s) && (pinnedSections.length > 0 || warningsOf(s as JoyState).length > 0 || isRunning(s as JoyState))
+    // 고정했으면 아직 읽기 전(s 없음)이어도 보드 자리를 그린다(읽는 중 표시)
+    const show = pinnedSections.length > 0 || (Boolean(s) && (warningsOf(s as JoyState).length > 0 || isRunning(s as JoyState)))
     if (!show && !wait) return next(e)
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
@@ -339,6 +356,12 @@ export const register: Register = on => {
           <Text color="warning" bold wrap="truncate-end">
             {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
           </Text>
+        )}
+        {show && !s && (
+          <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} width={Math.max(40, e.props.bodyColumns)}>
+            <BoardHeader ui={ui} title="🤖 joy-bot 자동화" inner={Math.max(40, e.props.bodyColumns) - 4} onRefresh={() => void refresh($)} onClose={() => void update($, pin, () => '')} />
+            <Text color="subtle">읽는 중…</Text>
+          </Box>
         )}
         {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void refresh($)} onClose={pinnedSections.length > 0 ? () => void update($, pin, () => '') : undefined} />}
       </Box>

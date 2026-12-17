@@ -112,10 +112,10 @@ export async function runBoard<S extends string>($: EngineInterface, spec: Board
   const show = async (sections: S[], display: BoardDisplay) => {
     await hooks.refresh()
     const names = sections.map(x => spec.names[x]).join(' · ')
-    const summary = await hooks.summary(sections)
-    if (display === 'print') return { text: `${PRINT_HEAD}${names}\n\n${summary}` }
+    if (display === 'print') return { text: `${PRINT_HEAD}${names}\n\n${await hooks.summary(sections)}` }
     await hooks.setPin(sections.join(','))
-    return { text: `${names}을(를) 입력창 위에 고정했습니다. 해제는 /board --off\n\n${summary}` }
+    // 고정은 입력창 위에 그리므로 명령 결과에는 한 줄 안내만 남긴다(요약 표를 붙이면 결과 자리에 글로 길게 찍힌다)
+    return { text: `📌 ${names}을(를) 입력창 위에 고정했습니다 · 해제 /board --off` }
   }
   const cmd = parseBoard(spec, args)
   switch (cmd.op) {
