@@ -24,6 +24,8 @@ const ACCOUNT = 'johnycho'
 const joy = atom({ plugin: 'joy-progress', key: 'joy' } as const, null, { shape: 'joy-1' })
 const waiting = atom({ plugin: 'joy-progress', key: 'waiting' } as const, '')
 const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
+// 이 세션이 표를 보일 세션인지. 입력창 위 영역은 session.start 가 끝나기 전에 처음 그려지므로, 그리는 쪽이 이 값을 읽어 두어야 판정이 끝날 때 다시 그려진다
+const active = atom({ plugin: 'joy-progress', key: 'active' } as const, false)
 /** /board --pin 으로 고정한 절(쉼표로 이음), 없으면 빈 문자열 */
 const pin = atom({ plugin: 'joy-progress', key: 'pin' } as const, '')
 
@@ -228,6 +230,7 @@ export const register: Register = on => {
     root = `${home}/Documents/joylangcenter`
     botDir = `${home}/.orca/bots/joy-bot`
     isActive = e.cwd === root || e.cwd.startsWith(`${root}/`)
+    await update($, active, () => isActive)
     for (const t of timers) t.cancel()
     timers = []
     if (!isActive) return result
@@ -281,7 +284,7 @@ export const register: Register = on => {
 
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!isActive || e.props.hasSurvey) return next(e)
+    if (!(await read($, active)) || e.props.hasSurvey) return next(e)
     const s = await read($, joy)
     const wait = await read($, waiting)
     const frame = await read($, tick)
