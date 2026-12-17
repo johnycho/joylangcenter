@@ -272,3 +272,136 @@ export async function draftsFromText(text: string, read: Reader, home: string, l
 }
 
 const isDoc = <T,>(d: T | null): d is T => d !== null
+
+// ---------------------------------------------------------------- Claude 본문 속 초안
+
+/** Claude 본문의 코드 블록·인용에서 찾은 초안 한 건. */
+export type AnswerDraft = {
+  kind: DraftKind | 'pr'
+  icon: string
+  label: string
+  /** 앞 줄의 `*레포*` */
+  repo: string
+  /** 앞 줄의 경로(`… 아래`) */
+  base: string
+  files: { path: string; isNew: boolean }[]
+  title: string
+  body: string
+  /** 커밋 메시지의 Co-Authored-By 줄들 */
+  trailers: string[]
+}
+
+const COMMIT_TITLE = /^(feat|fix|refactor|docs|test|chore|adjust|modify|config|remove|rename|hotfix|style|perf|build|ci)(\([^)]*\))?!?:\s/i
+const DRAFT_LANG = /^(|text|txt|md|markdown|json|html|xml)$/i
+
+/** 코드 블록 앞 줄들에서 레포·경로·파일 목록을 읽는다(`*레포* — 경로 아래 `a`, 새 파일 `b``). */
+function filesOf(context: string): { repo: string; base: string; files: { path: string; isNew: boolean }[] } {
+  const repo = context.match(/(?:^|\s)\*{1,2}([\w.-]+)\*{1,2}/)?.[1] ?? ''
+  const base = context.match(/[—-]\s*`?([^`\s]+\/)`?\s*아래/)?.[1] ?? ''
+  const files: { path: string; isNew: boolean }[] = []
+  let isNew = false
+  for (const m of context.matchAll(/새\s*파일|`([^`]+)`/g)) {
+    if (!m[1]) {
+      isNew = true
+      continue
+    }
+    if (m[1] === base) continue
+    files.push({ path: m[1], isNew })
+  }
+  return { repo, base, files }
+}
+
+/** 앞 줄의 낱말과 내용으로 커밋이 아닌 초안의 종류를 정한다. 초안이 아니면 null. */
+function draftKindOf(context: string, lang: string, body: string): Pick<AnswerDraft, 'kind' | 'icon' | 'label'> | null {
+  if (/json/i.test(lang) || body.trim().startsWith('{')) return adfToMarkdown(body) !== null ? { kind: 'jira', icon: '🎫', label: /댓글|comment/i.test(context) ? 'Jira 댓글 초안' : 'Jira 본문 초안' } : null
+  if (/html|xml/i.test(lang) || /<(h[1-6]|p|table)[\s>]/.test(body)) return { kind: 'confluence', icon: '📄', label: 'Confluence 초안' }
+  if (/PR\s*(본문|body|설명)|pull request/i.test(context)) return { kind: 'pr', icon: '📝', label: 'PR 본문 초안' }
+  if (/jira|티켓\s*(본문|댓글)/i.test(context)) return { kind: 'jira', icon: '🎫', label: /댓글/.test(context) ? 'Jira 댓글 초안' : 'Jira 본문 초안' }
+  if (/confluence|위키|컨플/i.test(context)) return { kind: 'confluence', icon: '📄', label: 'Confluence 초안' }
+  if (/slack|슬랙|메일|mail|답장|회신|공지|메시지\s*(초안|문안)|문안/i.test(context)) return { kind: 'message', icon: '💬', label: '메시지 초안' }
+  if ((body.match(/^##\s+\S/gm) ?? []).length >= 2) return { kind: 'markdown', icon: '📝', label: '초안' }
+  return null
+}
+
+/**
+ * Claude 본문에서 커밋 메시지·초안으로 보이는 코드 블록(과 문안 인용)을 찾는다.
+ *
+ * <p>커밋 메시지는 첫 줄이 `feat: …`·`fix(x): …` 같은 형식이거나 `Co-Authored-By:` 줄이 있는 블록이다.
+ * 바로 앞 문단의 `*레포* — 경로 아래 `a`, 새 파일 `b`` 를 그 카드의 레포·파일 목록으로 읽는다.
+ */
+export function parseAnswerDrafts(text: string): AnswerDraft[] {
+  const lines = text.replace(/\r/g, '').split('\n')
+  const out: AnswerDraft[] = []
+  const contextBefore = (i: number) => {
+    const ctx: string[] = []
+    for (let k = i - 1; k >= 0 && ctx.length < 3; k--) {
+      const l = lines[k] ?? ''
+      if (/^\s*```/.test(l)) break
+      if (l.trim()) ctx.unshift(l)
+      else if (ctx.length > 0) break
+    }
+    return ctx.join('\n')
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const open = (lines[i] ?? '').match(/^\s*```\s*([\w-]*)\s*$/)
+    const quote = /^\s*>\s?/.test(lines[i] ?? '') && !/^\s*>\s?/.test(lines[i - 1] ?? '')
+    if (!open && !quote) continue
+    const start = i
+    const body: string[] = []
+    if (open) {
+      for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i] ?? ''); i++) body.push(lines[i] ?? '')
+    } else {
+      for (; i < lines.length && /^\s*>\s?/.test(lines[i] ?? ''); i++) body.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
+      i--
+      if (body.length < 2) continue
+    }
+    const lang = open?.[1] ?? ''
+    if (open && !DRAFT_LANG.test(lang)) continue
+    const context = contextBefore(start)
+    const src = body.join('\n').replace(/^\s*\n/, '')
+    const first = src.split('\n')[0]?.trim() ?? ''
+    const isCommit = open && (COMMIT_TITLE.test(first) || /^Co-Authored-By:/im.test(src))
+    if (isCommit) {
+      const [title = '', ...rest] = src.split('\n')
+      const trailers = rest.filter(l => /^\s*Co-Authored-By:/i.test(l)).map(l => l.trim())
+      const bodyText = rest.filter(l => !/^\s*Co-Authored-By:/i.test(l)).join('\n').trim()
+      out.push({ kind: 'commit', icon: '✍️', label: '커밋 메시지', ...filesOf(context), title: title.trim(), body: bodyText, trailers })
+      continue
+    }
+    const kind = draftKindOf(context, lang, src)
+    if (!kind) continue
+    const md = kind.kind === 'jira' && src.trim().startsWith('{') ? adfToMarkdown(src) ?? src : kind.kind === 'confluence' && /</.test(src) ? storageToMarkdown(src) : src
+    out.push({ ...kind, repo: '', base: '', files: [], title: '', body: md, trailers: [] })
+  }
+  return out
+}
+
+export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft; width?: number }) {
+  const { Box, Text } = ui
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
+      <Text bold>{`${d.icon} ${[d.label, d.repo].filter(Boolean).join(' · ')}`}</Text>
+      {d.base && (
+        <Text color="subtle" wrap="wrap">
+          {d.base}
+        </Text>
+      )}
+      {d.files.map(f => (
+        <Text key={f.path} wrap="wrap" color={f.isNew ? 'success' : undefined}>
+          {`  ${f.isNew ? '🆕' : '·'} ${f.path}`}
+        </Text>
+      ))}
+      {d.title && (
+        <Text bold wrap="wrap">
+          {d.title}
+        </Text>
+      )}
+      {d.body.trim() ? <Markdown ui={ui} text={d.body} width={width - 4} /> : null}
+      {d.trailers.map(t => (
+        <Text key={t} color="inactive" wrap="wrap">
+          {t}
+        </Text>
+      ))}
+    </Box>
+  )
+}

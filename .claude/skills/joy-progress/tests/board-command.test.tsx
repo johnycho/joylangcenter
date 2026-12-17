@@ -98,3 +98,22 @@ test('다른 레포 세션에서는 /board 를 다음 mod 에 넘긴다', async 
   await $.session.start({ cwd: '/home/u/elsewhere', surface: 'terminal', isInteractive: true })
   expect(text(await $.command.run({ command: 'board', args: ARG }))).toContain('다음 mod 의 답')
 })
+
+test('Claude 본문의 커밋 메시지 코드 블록을 본문 아래 카드로', async ($, on) => {
+  mocks(on)
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const msg = ['*repo-a* — 새 파일 `x.ts`', '```', 'feat: 무엇을 한다', '', '- 첫째', '', 'Co-Authored-By: Claude <c@x>', '```'].join('\n')
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: PLUGIN, component: 'AssistantMessage', surface, props: { text: msg, isFirstOfReply: true } })
+    expect(await ui.find({ type: 'Text', text: 'engine' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '✍️ 커밋 메시지 · repo-a' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '  🆕 x.ts' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'feat: 무엇을 한다' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Co-Authored-By: Claude <c@x>' })).toBeDefined()
+    await ui.unmount()
+  }
+})

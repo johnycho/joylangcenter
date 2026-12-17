@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { adfToMarkdown, addDraft, classifyDraft, commitMessageOf, draftDocPathsOf, isWorkPath, storageToMarkdown } from '../hooks/drafts'
+import { adfToMarkdown, addDraft, classifyDraft, commitMessageOf, draftDocPathsOf, isWorkPath, parseAnswerDrafts, storageToMarkdown } from '../hooks/drafts'
 
 test('작업용 경로만 초안으로 본다', async () => {
   expect(isWorkPath('/private/tmp/claude-1/x/scratchpad/a.md')).toBe(true)
@@ -46,4 +46,56 @@ test('커밋 메시지·글 속 경로·최신 것만', async () => {
   expect(draftDocPathsOf('지시서 /tmp/s/specs/a.md, 초안 /tmp/pr-1.md, 문서 /repo/README.md')).toEqual(['/tmp/s/specs/a.md'])
   const d = (toolUseId: string, path: string) => ({ toolUseId, kind: 'markdown' as const, icon: '📝', label: '', path, file: path, title: '', body: '', at: 0 })
   expect(addDraft([d('1', '/tmp/a.md'), d('2', '/tmp/b.md')], d('3', '/tmp/a.md')).map(x => x.toolUseId)).toEqual(['2', '3'])
+})
+
+test('Claude 본문의 커밋 메시지·초안 코드 블록을 찾는다', async () => {
+  const answer = [
+    '커밋할 내용입니다.',
+    '',
+    '*inbound-rules* — `.claude/skills/x/hooks/` 아래 `register.tsx`, `table.tsx`, 새 파일 `header.tsx`',
+    '',
+    '```',
+    'feat: 보드 머리글을 좁은 화면에 맞춘다',
+    '',
+    '- 버튼을 아래 줄로',
+    '',
+    'Co-Authored-By: Claude <noreply@anthropic.com>',
+    '```',
+    '',
+    '*rms-server* — `a.java`',
+    '```text',
+    'fix(api): 고친다',
+    '```',
+    '',
+    'PR 본문 초안:',
+    '```markdown',
+    '## 작업 내용',
+    '- a',
+    '```',
+    '',
+    '```ts',
+    'const x = 1',
+    '```',
+    '',
+    'Slack 회신 문안:',
+    '> 안녕하세요',
+    '> 반영했습니다',
+  ].join('\n')
+  const found = parseAnswerDrafts(answer)
+  expect(found.map(d => d.label)).toEqual(['커밋 메시지', '커밋 메시지', 'PR 본문 초안', '메시지 초안'])
+  expect(found[0]).toMatchObject({
+    repo: 'inbound-rules',
+    base: '.claude/skills/x/hooks/',
+    files: [
+      { path: 'register.tsx', isNew: false },
+      { path: 'table.tsx', isNew: false },
+      { path: 'header.tsx', isNew: true },
+    ],
+    title: 'feat: 보드 머리글을 좁은 화면에 맞춘다',
+    body: '- 버튼을 아래 줄로',
+    trailers: ['Co-Authored-By: Claude <noreply@anthropic.com>'],
+  })
+  expect(found[1]).toMatchObject({ repo: 'rms-server', files: [{ path: 'a.java', isNew: false }], title: 'fix(api): 고친다' })
+  expect(found[3]?.body).toBe('안녕하세요\n반영했습니다')
+  expect(parseAnswerDrafts('```bash\ngit commit -m "feat: x"\n```')).toEqual([])
 })

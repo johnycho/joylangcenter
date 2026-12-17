@@ -13,7 +13,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { AgentResult, AutomationRow, JoyState, SpawnedAgent } from '../types'
 import { printedSections, runBoard, sectionsOf } from './board'
 import type { BoardSpec } from './board'
-import { DraftCard, addDraft, draftsFromText, draftsFromToolCall } from './drafts'
+import { AnswerDraftCard, DraftCard, addDraft, draftsFromText, draftsFromToolCall, parseAnswerDrafts } from './drafts'
 import type { DraftDoc } from './drafts'
 import { AgentResultCard, IncomingCard, isReviewFormat, parseAgentResult, parseIncoming } from './messages'
 import { BoardHeader, collapseHint } from './header'
@@ -417,6 +417,25 @@ export const register: Register = on => {
         {r && <AgentResultCard ui={ui} r={r} width={width} />}
         {ds.map(d => (
           <DraftCard key={d.path || d.toolUseId} ui={ui} d={d} width={width} />
+        ))}
+      </Box>
+    )
+  })
+
+  // Claude 본문 코드 블록·인용의 커밋 메시지·초안을 본문 아래 카드로 덧붙인다(본문은 엔진 그림 그대로)
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (e.props.isSummary || !(await read($, active))) return next(e)
+    const found = parseAnswerDrafts(e.props.text)
+    if (found.length === 0) return next(e)
+    const ui = $.ui.resolve(e)
+    const { Box } = ui
+    const width = Math.max(40, (e.viewport?.columns ?? 100) - 4)
+    const row = await next(e)
+    return (
+      <Box flexDirection="column">
+        {row}
+        {found.map((x, i) => (
+          <AnswerDraftCard key={String(i)} ui={ui} d={x} width={width} />
         ))}
       </Box>
     )
