@@ -86,9 +86,7 @@ export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Ce
   return (
     <Box flexDirection="column" width={avail}>
       {line(cols.map(c => ({ text: c.title })), true, 'head')}
-      <Text color="inactive" wrap="clip">
-        {'─'.repeat(240)}
-      </Text>
+      <Text color="inactive">{'─'.repeat(Math.max(0, avail))}</Text>
       {rows.map((r, i) => line(r, false, String(i)))}
     </Box>
   )

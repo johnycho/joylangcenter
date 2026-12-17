@@ -230,7 +230,7 @@ export const register: Register = on => {
           </Text>
         )}
         {s && (
-          <Box flexDirection="column" borderStyle="round" borderColor={hasIssue ? 'warning' : 'claude'} paddingX={1} width={outer}>
+          <Box flexDirection="column" gap={1} borderStyle="round" borderColor={hasIssue ? 'warning' : 'claude'} paddingX={1} width={outer}>
             <Box flexDirection="row" justifyContent="space-between">
               <Text bold>{`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`}</Text>
               <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
