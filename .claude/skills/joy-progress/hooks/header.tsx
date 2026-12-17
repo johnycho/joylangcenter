@@ -11,7 +11,7 @@ export function textWidth(s: string): number {
   return n
 }
 
-export const REFRESH_LABEL = '↻ '
+export const REFRESH_LABEL = '↻'
 export const CLOSE_LABEL = '✕'
 export const BUSY_LABEL = '⏳'
 /** 새로고침 중 번갈아 보이는 모래시계: 둘 다 두 칸이라 바뀌어도 버튼 폭이 같다 */
@@ -31,11 +31,11 @@ export function refreshToast(error: unknown): string {
 const buttonWidth = (label: string) => textWidth(label) + 4
 
 /**
- * 머리글 오른쪽 버튼 영역 폭: `[↻] [✕]` 가 차지하는 폭으로 고정해 제목 줄이 흔들리지 않게 한다.
- * `↻` 이름 뒤 빈칸은 두 칸짜리 `⏳` 와 폭을 맞춘다.
+ * 머리글 오른쪽 버튼 영역 폭: `[ ↻ ] [ ✕ ]` 가 차지하는 폭으로 고정해 제목 줄이 흔들리지 않게 한다.
+ * 새로고침 중 두 칸짜리 `⏳` 로 바뀌어도 들어가도록 둘 중 넓은 쪽으로 잡는다.
  */
 export function buttonsWidth(hasClose: boolean): number {
-  return buttonWidth(REFRESH_LABEL) + (hasClose ? 1 + buttonWidth(CLOSE_LABEL) : 0)
+  return Math.max(buttonWidth(REFRESH_LABEL), buttonWidth(BUSY_LABEL)) + (hasClose ? 1 + buttonWidth(CLOSE_LABEL) : 0)
 }
 
 /** 엔진이 입력창 위 영역에 그리는 접기 토글 `[-]` 안내. 좁으면 빈 문자열. */
