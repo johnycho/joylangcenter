@@ -444,7 +444,7 @@ export const register: Register = on => {
           </Text>
         )}
         {show && !s && (
-          <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} width={Math.max(40, e.props.bodyColumns)}>
+          <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} width={fitBoxWidth(Math.max(40, e.props.bodyColumns), [], [cellWidth('🤖 joy-bot 자동화') + buttonsWidth(true) + 1])}>
             <BoardHeader ui={ui} title="🤖 joy-bot 자동화" onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={frame} onClose={() => void update($, pin, () => '')} />
             <Text color="subtle">읽는 중…</Text>
           </Box>
