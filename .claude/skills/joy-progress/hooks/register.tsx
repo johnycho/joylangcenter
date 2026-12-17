@@ -209,6 +209,15 @@ async function summary($: Dollar, sections: BoardSection[]): Promise<string> {
   return out.join('\n').trim()
 }
 
+function inside(cwd: string, root: string): boolean {
+  return cwd === root || cwd.startsWith(`${root}/`)
+}
+
+/** 이 세션이 이 mod 가 동작할 폴더에서 열렸는지 */
+async function isActiveSession($: EngineInterface): Promise<boolean> {
+  return inside(await $.session.cwd(), `${(await $.env.get('HOME')) ?? ''}/Documents/joylangcenter`)
+}
+
 export const register: Register = on => {
   let isActive = false
   let timers: Timer[] = []
@@ -240,9 +249,10 @@ export const register: Register = on => {
     return result
   })
 
-  // 세 mod 가 같은 이름(/board)을 쓰므로, 자기 레포 세션이 아니면 다음 mod 에 넘긴다
+  // 세 mod 가 같은 이름(/board)을 쓰므로, 자기 레포 세션이 아니면 다음 mod 에 넘긴다.
+  // 다시 불러온 직후 session.start 가 끝나기 전이면 isActive 가 비어 있어 세션 폴더로 직접 판단한다.
   on('command.run', { command: 'board' }, async ($, e, next) =>
-    !isActive ? next(e) : runBoard($, BOARD, e.args, {
+    !(isActive || (await isActiveSession($))) ? next(e) : runBoard($, BOARD, e.args, {
       getPin: () => read($, pin),
       setPin: async p => void (await update($, pin, () => p)),
       refresh: () => refresh($),
