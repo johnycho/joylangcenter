@@ -14,8 +14,8 @@ export type AgentResultView = {
   body?: string
 }
 
-const BODY_LINES = 60
-const BODY_CHARS = 6000
+const BODY_LINES = 2000
+const BODY_CHARS = 400000
 const PEER_KINDS = /^(peer|peer-send-message|channel|slack-ping|projects-relay)$/
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const stripMd = (s: string) => s.replace(/\*\*|__|`/g, '').replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim()
@@ -85,17 +85,17 @@ export function AgentResultCard({ ui, r, width = 80, ticketHref }: { ui: Ui; r: 
             {r.outcome === 'fail' ? '❌' : '✅'}
           </Text>
         )}
-        <Text color="subtle" wrap="truncate-end">{`· ${r.type}${r.description ? ` · ${r.description}` : ''}`}</Text>
+        <Text color="subtle" wrap="wrap">{`· ${r.type}${r.description ? ` · ${r.description}` : ''}`}</Text>
       </Box>
       {r.body ? (
-        <Markdown ui={ui} text={r.body} width={width - 4} maxLines={12} />
+        <Markdown ui={ui} text={r.body} width={width - 4} />
       ) : (
         <Box flexDirection="column">
           {r.headings.map(heading => (
-            <Text key={heading} color="claude" wrap="truncate-end">{`## ${heading}`}</Text>
+            <Text key={heading} color="claude" wrap="wrap">{`## ${heading}`}</Text>
           ))}
           {r.lines.map((l, i) => (
-            <Text key={String(i)} color="subtle" wrap="truncate-end">
+            <Text key={String(i)} color="subtle" wrap="wrap">
               {l}
             </Text>
           ))}

@@ -104,6 +104,7 @@ test('고정 화면의 새로고침·고정 해제 버튼', async ($, on) => {
   const band = { plugin: PLUGIN, component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 30, bodyColumns: 120, scroll: { offset: 0, bodyRows: 30 } } } as const
   const ui = await $.ui.mount({ ...band, surface: 'terminal' })
   expect(await ui.find({ type: 'Button', key: 'close' })).toBeDefined()
+  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ 새로고침' })
   const before = runs
   await ui.press({ key: 'refresh' })
   expect(runs).toBeGreaterThan(before)

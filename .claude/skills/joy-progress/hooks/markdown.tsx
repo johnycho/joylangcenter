@@ -170,7 +170,7 @@ function InlineText({ ui, text, color, bold }: { ui: Ui; text: string; color?: s
  * @param maxLines 이 줄 수를 넘으면 자르고 "… n줄 더 (ctrl+o)" 를 붙인다
  * @param more 이미 잘라 낸 줄 수(앞 단계에서 잘랐을 때)
  */
-export function Markdown({ ui, text, width = 80, maxLines = 60, more = 0 }: { ui: Ui; text: string; width?: number; maxLines?: number; more?: number }) {
+export function Markdown({ ui, text, width = 80, maxLines = 2000, more = 0 }: { ui: Ui; text: string; width?: number; maxLines?: number; more?: number }) {
   const { Box, Text } = ui
   const { shown, more: cut } = clipBlocks(parseMarkdown(text), maxLines)
   const hidden = cut + more
@@ -206,7 +206,7 @@ export function Markdown({ ui, text, width = 80, maxLines = 60, more = 0 }: { ui
           return (
             <Box key={key} flexDirection="column" paddingLeft={2}>
               {b.lines.map((l, k) => (
-                <Text key={String(k)} color="subtle" wrap="truncate-end">
+                <Text key={String(k)} color="subtle" wrap="wrap">
                   {l || ' '}
                 </Text>
               ))}

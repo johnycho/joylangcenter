@@ -24,8 +24,8 @@ export type DraftDoc = {
   at: number
 }
 
-const BODY_LINES = 160
-const BODY_CHARS = 16000
+const BODY_LINES = 2000
+const BODY_CHARS = 400000
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const fileOf = (path: string) => path.split('/').pop() ?? path
 
@@ -204,7 +204,7 @@ export function classifyDraft(path: string, text: string, force?: DraftKind): Om
   }
   const k = KIND[kind]
   const label = kind === 'jira' && /comment|댓글/i.test(path) ? 'Jira 댓글 초안' : k.label
-  return { kind, icon: k.icon, label, path, file, title: clip(title, 200), body: clip(body.split('\n').slice(0, BODY_LINES).join('\n'), BODY_CHARS) }
+  return { kind, icon: k.icon, label, path, file, title: clip(title, 2000), body: clip(body.split('\n').slice(0, BODY_LINES).join('\n'), BODY_CHARS) }
 }
 
 /** 글에 나온 작업용 경로의 초안 파일(.md·.json·.html·.txt). PR 초안(pr-*.md)은 뺀다. */
@@ -233,7 +233,7 @@ export function DraftCard({ ui, d, width = 80 }: { ui: Ui; d: Omit<DraftDoc, 'to
       {d.missing ? (
         <Text color="subtle" wrap="wrap">{`파일을 읽지 못했습니다: ${d.path}`}</Text>
       ) : (
-        d.body.trim() ? <Markdown ui={ui} text={d.body} width={width - 4} maxLines={80} /> : null
+        d.body.trim() ? <Markdown ui={ui} text={d.body} width={width - 4} /> : null
       )}
     </Box>
   )

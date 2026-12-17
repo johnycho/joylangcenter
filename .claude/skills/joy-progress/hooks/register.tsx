@@ -16,6 +16,7 @@ import type { BoardSpec } from './board'
 import { DraftCard, addDraft, draftsFromText, draftsFromToolCall } from './drafts'
 import type { DraftDoc } from './drafts'
 import { AgentResultCard, IncomingCard, isReviewFormat, parseAgentResult, parseIncoming } from './messages'
+import { BoardHeader, collapseHint } from './header'
 import { EMPTY, Table } from './table'
 import type { Cell, Col, Part, Ui } from './table'
 
@@ -180,7 +181,7 @@ const COLS: Col[] = [
 ]
 
 function JoyView({ ui, s, sections, avail, onRefresh, onClose }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number; onRefresh: () => void; onClose?: () => void }) {
-  const { Box, Text, Button } = ui
+  const { Box, Text } = ui
   const now = s.readAt
   const rows: Cell[][] = s.automations.map(a => [
     { text: `${a.enabled ? '' : '⏸ '}${a.name}`, bold: true, color: a.enabled ? undefined : 'subtle' },
@@ -191,14 +192,7 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose }: { ui: Ui; s: Jo
   const warnings = sections.includes('warn') ? warningsOf(s) : []
   return (
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
-      <Box flexDirection="row" justifyContent="space-between">
-        <Text bold>{`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`}</Text>
-        <Box flexDirection="row" columnGap={1}>
-          <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
-          <Button key="refresh" label="새로고침" hotkey="r" onPress={onRefresh} />
-          {onClose && <Button key="close" label="고정 해제" hotkey="x" onPress={onClose} />}
-        </Box>
-      </Box>
+      <BoardHeader ui={ui} title={`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`} right={`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`} inner={avail - 4} onRefresh={onRefresh} onClose={onClose} />
       {sections.includes('auto') && (rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />)}
       {sections.includes('auto') && rows.length > 0 && (
         <Text color="subtle" wrap="wrap">
@@ -211,6 +205,7 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose }: { ui: Ui; s: Jo
           {w.text}
         </Text>
       ))}
+      {onClose && collapseHint(avail - 4) && <Text color="inactive">{collapseHint(avail - 4)}</Text>}
     </Box>
   )
 }

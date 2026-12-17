@@ -1,4 +1,4 @@
-// 표 그리기: 칸 너비를 고정한 행을 쌓아 열을 맞추고, 쓸 수 있는 폭에 맞춰 간격·열 폭·숨길 열을 정한다.
+// 표 그리기: 칸 너비를 고정한 행을 쌓아 열을 맞추고, 내용 폭과 쓸 수 있는 폭에 맞춰 간격·열 폭·숨길 열을 정한다.
 import type { EngineInterface } from 'claude-code'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
@@ -6,15 +6,44 @@ export type Part = { text: string; color?: string; bold?: boolean; href?: string
 /** 표 한 칸: 글자 하나, 색이 다른 조각 여러 개, 또는 여러 줄(줄마다 조각들) */
 export type Cell = Part | { parts: Part[] } | { lines: Part[][] }
 /**
- * 표 열: `width` 는 넉넉할 때의 폭, `min` 은 줄일 수 있는 한계, `drop` 은 폭이 모자랄 때
- * 숨기는 순서(큰 수부터, 없으면 숨기지 않음).
+ * 표 열: `width` 는 내용이 없을 때의 폭(내용이 있으면 내용 폭을 쓴다), `max` 는 내용이 길어도 넘지 않을 폭,
+ * `min` 은 줄일 수 있는 한계, `drop` 은 폭이 모자랄 때 숨기는 순서(큰 수부터, 없으면 숨기지 않음).
  */
-export type Col = { title: string; width: number; min?: number; drop?: number }
+export type Col = { title: string; width: number; min?: number; max?: number; drop?: number }
 
 const GAP_MIN = 1
 const GAP_MAX = 4
+const MAX_DEFAULT = 60
 
-/** 쓸 수 있는 폭에 맞춰 보일 열·열 폭·간격을 정한다. 폭이 바뀔 때마다 다시 계산한다. */
+/** 글자 폭: 한글·한자·그림 문자는 두 칸. */
+export function cellWidth(s: string): number {
+  let n = 0
+  for (const ch of s) {
+    if (/[\uFE0F\u200D]/.test(ch)) continue
+    n += /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|\p{Extended_Pictographic}/u.test(ch) ? 2 : 1
+  }
+  return n
+}
+
+/**
+ * 열 폭을 내용에 맞춘다: 머리 글과 칸들의 가장 긴 줄 폭(+1 여유)을 그 열의 폭으로 쓰고, `max` 를 넘지 않게 한다.
+ * 내용이 `min` 보다 짧으면 `min` 도 내용 폭으로 낮춰 짧은 열이 넓어지지 않게 한다.
+ */
+export function measureColumns(cols: Col[], rows: Cell[][]): Col[] {
+  if (rows.length === 0) return cols
+  return cols.map((c, i) => {
+    const longest = Math.max(cellWidth(c.title), ...rows.flatMap(r => linesOf(r[i]).map(l => cellWidth(l.map(p => p.text).join('')))))
+    const width = Math.min(c.max ?? MAX_DEFAULT, longest + 1)
+    return { ...c, width, min: Math.min(c.min ?? width, width) }
+  })
+}
+
+/**
+ * 쓸 수 있는 폭에 맞춰 보일 열·열 폭·간격을 정한다. 폭이 바뀔 때마다 다시 계산한다.
+ *
+ * <p>넉넉하면 간격을 먼저 넓히고 남는 폭은 가장 넓은 열에 준다(짧은 열은 내용 폭 그대로). 모자라면 가장 넓은 열부터
+ * `min` 까지 줄이고, 그래도 모자라면 `drop` 순서로 열을 숨긴다.
+ */
 export function layoutColumns(cols: Col[], avail: number): { shown: number[]; widths: number[]; gap: number } {
   let shown = cols.map((_, i) => i)
   const sep = (n: number, gap: number) => Math.max(0, n - 1) * (gap * 2 + 1)
@@ -26,18 +55,30 @@ export function layoutColumns(cols: Col[], avail: number): { shown: number[]; wi
   }
   const ideal = shown.reduce((a, i) => a + (cols[i]?.width ?? 0), 0)
   const n = shown.length
+  const widest = (ws: number[]) => ws.reduce((best, w, k) => (w > (ws[best] ?? 0) ? k : best), 0)
   const spare = avail - ideal - sep(n, GAP_MIN)
   if (spare >= 0) {
-    // 남는 폭은 간격을 먼저 넓히고, 나머지는 열 폭 비율대로 나눠 표가 화면 폭을 꽉 채우게 한다
     const gap = n > 1 ? Math.min(GAP_MAX, GAP_MIN + Math.floor(spare / (2 * (n - 1)))) : GAP_MIN
+    const widths = shown.map(i => cols[i]?.width ?? 0)
     const rest = avail - ideal - sep(n, gap)
-    const widths = shown.map(i => (cols[i]?.width ?? 0) + Math.floor(((cols[i]?.width ?? 0) * rest) / Math.max(1, ideal)))
-    const used = widths.reduce((a, w) => a + w, 0) + sep(n, gap)
-    if (widths.length > 0) widths[widths.length - 1] = (widths[widths.length - 1] ?? 0) + Math.max(0, avail - used)
+    const k = widest(widths)
+    if (widths.length > 0) widths[k] = (widths[k] ?? 0) + Math.max(0, rest)
     return { shown, widths, gap }
   }
   const room = Math.max(0, avail - sep(n, GAP_MIN))
-  const widths = shown.map(i => Math.max(cols[i]?.min ?? 4, Math.floor(((cols[i]?.width ?? 0) * room) / Math.max(1, ideal))))
+  const widths = shown.map(i => cols[i]?.width ?? 0)
+  const mins = shown.map(i => Math.min(cols[i]?.min ?? 4, cols[i]?.width ?? 0))
+  let over = widths.reduce((a, w) => a + w, 0) - room
+  while (over > 0) {
+    // 줄일 여유가 있는 열 가운데 가장 넓은 열을 한 칸씩 줄인다
+    let k = -1
+    widths.forEach((w, j) => {
+      if (w > (mins[j] ?? 0) && (k < 0 || w > (widths[k] ?? 0))) k = j
+    })
+    if (k < 0) break
+    widths[k] = (widths[k] ?? 0) - 1
+    over--
+  }
   return { shown, widths, gap: GAP_MIN }
 }
 
@@ -68,7 +109,7 @@ export function wideCount(row: Cell[]): number {
 export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Cell[][]; avail: number }) {
   const { Box, Text, Link } = ui
   const slack = rows.reduce((n, r) => Math.max(n, wideCount(r)), 0)
-  const { shown, widths, gap } = layoutColumns(cols, Math.max(10, avail - slack))
+  const { shown, widths, gap } = layoutColumns(measureColumns(cols, rows), Math.max(10, avail - slack))
   const partsLine = (parts: Part[], isHead: boolean) => {
     return (parts.length > 0 ? parts : [{ text: '' }]).map((p, i) => {
       const text = (
