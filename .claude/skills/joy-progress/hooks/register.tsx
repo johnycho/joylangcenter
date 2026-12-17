@@ -2,7 +2,7 @@
 //   - 자동화별 마지막 실행·결과·다음 실행, state/<이름>-failed 실패 표시(사람이 지워야 다음 실행)
 //   - 미커밋 변경 경고(새 글 반영 worker 가 시작 확인에서 실패한다), gh 계정(커밋·푸시는 johnycho)
 //   - 입력창 위 표는 경고(실패 표시·미커밋·gh 계정·조회 실패)가 있거나 실행 중이거나 고정했을 때만 보인다
-//   - /board [auto,warn] [--pin|--off|--help]: 자동화·경고를 골라 대화창에 출력하거나 입력창 위에 고정
+//   - /bot-status [--pin|--off|--help]: 자동화·경고를 대화창에 출력하거나 입력창 위에 고정
 //   - 선택지 질문·계획 승인 창이 떠 있는 동안 대기 줄과 운영체제 알림
 // Orca·상태 파일·git 은 읽기만 한다.
 //   - 작업용 경로의 초안(작업 지시서·커밋 메시지·Jira·Confluence·메시지·마크다운)을 실행 기록 아래 카드로
@@ -11,8 +11,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { AgentResult, AutomationRow, JoyState, SpawnedAgent } from '../types'
-import { printedSections, runBoard, sectionsOf } from './board'
-import type { BoardSpec } from './board'
+import { isPrintedOutput, runStatus } from './status-command'
 import { AnswerDraftCard, BlockedCard, DraftCard, addDraft, bashDrafts, blockedReason, callNeedsCard, draftsFromText, draftsFromToolCall, inputDraft, parseAnswerDrafts } from './drafts'
 import type { DraftDoc } from './drafts'
 import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFindings, parseIncoming } from './messages'
@@ -32,7 +31,7 @@ const waiting = atom({ plugin: 'joy-progress', key: 'waiting' } as const, '')
 const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
 // 이 세션이 표를 보일 세션인지. 입력창 위 영역은 session.start 가 끝나기 전에 처음 그려지므로, 그리는 쪽이 이 값을 읽어 두어야 판정이 끝날 때 다시 그려진다
 const active = atom({ plugin: 'joy-progress', key: 'active' } as const, false)
-/** /board --pin 으로 고정한 절(쉼표로 이음), 없으면 빈 문자열 */
+/** /bot-status --pin 으로 고정했으면 빈 문자열이 아닌 값 */
 const pin = atom({ plugin: 'joy-progress', key: 'pin' } as const, '')
 // [↻ 새로고침] 을 누른 뒤 다시 읽는 중인지, 마지막으로 다 읽은 시각(ms)
 const refreshBusy = atom({ plugin: 'joy-progress', key: 'refreshBusy' } as const, false)
@@ -187,7 +186,7 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
-function JoyView({ ui, s, sections, avail, onRefresh, onClose, busy, updatedAt }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number; onRefresh: () => void; onClose?: () => void; busy?: boolean; updatedAt?: string }) {
+function JoyView({ ui, s, avail, onRefresh, onClose, busy, updatedAt }: { ui: Ui; s: JoyState; avail: number; onRefresh: () => void; onClose?: () => void; busy?: boolean; updatedAt?: string }) {
   const { Box, Text } = ui
   const now = s.readAt
   const rows: Cell[][] = s.automations.map(a => [
@@ -201,8 +200,8 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose, busy, updatedAt }
   return (
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
       <BoardHeader ui={ui} title={`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`} right={`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`} inner={avail - 4} onRefresh={onRefresh} onClose={onClose} busy={busy} updatedAt={updatedAt} />
-      {sections.includes('auto') && (rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />)}
-      {sections.includes('auto') && rows.length > 0 && (
+      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />}
+      {rows.length > 0 && (
         <Text color="subtle" wrap="wrap">
           {LEGEND}
         </Text>
@@ -217,29 +216,18 @@ function JoyView({ ui, s, sections, avail, onRefresh, onClose, busy, updatedAt }
   )
 }
 
-export const BOARD_SECTIONS = ['auto'] as const
-export type BoardSection = (typeof BOARD_SECTIONS)[number]
+/** 명령 이름과 보여 주는 것 */
+const STATUS_COMMAND = 'bot-status'
+const STATUS_WHAT = 'joy-bot 자동화'
 
-export const BOARD: BoardSpec<BoardSection> = {
-  order: BOARD_SECTIONS,
-  aliases: { auto: 'auto', automation: 'auto', 자동화: 'auto' },
-  names: { auto: '자동화' },
-  choices: { auto: '자동화 (마지막·다음 실행·결과·경고)' },
-  legend: '`auto`(자동화) 마지막·다음 실행·결과와 경고(실패 표시·미커밋 변경·gh 계정·조회 실패)',
-}
-
-/** /board 의 기록용 요약(마크다운). 화면에는 CommandOutput·AbovePrompt 훅이 표를 그린다. */
-async function summary($: Dollar, sections: BoardSection[]): Promise<string> {
+/** /bot-status 의 기록용 요약(마크다운). 화면에는 출력 카드·입력창 위 훅이 표를 그린다. */
+async function summary($: Dollar): Promise<string> {
   const s = await read($, joy)
   if (!s) return '읽는 중입니다.'
-  const out: string[] = []
-  if (sections.includes('auto')) {
-    out.push('| 자동화 | 마지막 실행 | 결과 | 다음 실행 |', '|---|---|---|---|')
-    for (const a of s.automations) out.push(`| ${a.name} | ${ago(a.lastRunAt, s.readAt)} | ${statusCell(a.status, a.note).text} | ${when(a.nextRunAt, s.readAt)} |`)
-    out.push('')
-    const w = warningsOf(s)
-    if (w.length > 0) out.push(w.map(x => `- ${x.text}`).join('\n'))
-  }
+  const out: string[] = ['| 자동화 | 마지막 실행 | 결과 | 다음 실행 |', '|---|---|---|---|']
+  for (const a of s.automations) out.push(`| ${a.name} | ${ago(a.lastRunAt, s.readAt)} | ${statusCell(a.status, a.note).text} | ${when(a.nextRunAt, s.readAt)} |`)
+  const w = warningsOf(s)
+  if (w.length > 0) out.push('', w.map(x => `- ${x.text}`).join('\n'))
   return out.join('\n').trim()
 }
 
@@ -374,25 +362,24 @@ export const register: Register = on => {
     if (!isActive) return result
     await update($, waiting, () => '')
     await $.command.register({
-      name: 'board',
-      description: 'joy-bot 보드를 대화창에 출력한다: auto·warn 을 쉼표로 골라, --pin 이면 입력창 위 고정, --off 해제',
-      argumentHint: '[auto,warn] [--pin|--off|--help]',
+      name: STATUS_COMMAND,
+      description: 'joy-bot 자동화(마지막·다음 실행·결과)와 경고를 대화창에 출력한다. --pin 이면 입력창 위 고정, --off 해제',
+      argumentHint: '[--pin|--off|--help]',
     })
     void refresh($)
     startTimers($)
     return result
   })
 
-  // 세 mod 가 같은 이름(/board)을 쓰므로, 자기 레포 세션이 아니면 다음 mod 에 넘긴다.
+  // 자기 레포 세션이 아니면 다음 mod 에 넘긴다.
   // 다시 불러온 직후 session.start 가 끝나기 전이면 isActive 가 비어 있어 세션 폴더로 직접 판단한다.
-  on('command.run', { command: 'board' }, async ($, e, next) => {
+  on('command.run', { command: STATUS_COMMAND }, async ($, e, next) => {
     await recover($)
     ensureTimers($)
-    return !(isActive || (await isActiveSession($))) ? next(e) : runBoard($, BOARD, e.args, {
-      getPin: () => read($, pin),
-      setPin: async p => void (await update($, pin, () => p)),
+    return !(isActive || (await isActiveSession($))) ? next(e) : runStatus(STATUS_COMMAND, STATUS_WHAT, e.args, {
+      setPinned: async isOn => void (await update($, pin, () => (isOn ? 'auto' : ''))),
       refresh: () => refresh($),
-      summary: sections => summary($, sections),
+      summary: () => summary($),
     })
   })
 
@@ -445,9 +432,9 @@ export const register: Register = on => {
     const wait = await read($, waiting)
     const frame = await read($, tick)
     // 평소에는 숨기고, 고정했거나 경고가 있거나 실행 중일 때만 보인다(고정하지 않았으면 두 절 모두)
-    const pinnedSections = sectionsOf(BOARD, await read($, pin))
+    const isPinned = (await read($, pin)) !== ''
     // 고정했으면 아직 읽기 전(s 없음)이어도 보드 자리를 그린다(읽는 중 표시)
-    const show = pinnedSections.length > 0 || (Boolean(s) && (warningsOf(s as JoyState).length > 0 || isRunning(s as JoyState)))
+    const show = isPinned || (Boolean(s) && (warningsOf(s as JoyState).length > 0 || isRunning(s as JoyState)))
     if (!show && !wait) return next(e)
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
@@ -464,22 +451,21 @@ export const register: Register = on => {
             <Text color="subtle">읽는 중…</Text>
           </Box>
         )}
-        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} updatedAt={stampOf(await read($, refreshedAt))} onClose={pinnedSections.length > 0 ? () => void update($, pin, () => '') : undefined} />}
+        {show && s && <JoyView ui={ui} s={s} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} updatedAt={stampOf(await read($, refreshedAt))} onClose={isPinned ? () => void update($, pin, () => '') : undefined} />}
       </Box>
     )
   })
 
-  // /board 결과 자리에 테두리 표로 그린다(상태가 바뀌면 다시 그림)
+  // /bot-status 결과 자리에 테두리 표로 그린다(상태가 바뀌면 다시 그림)
   on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
-    const sections = e.props.command === 'board' && !e.props.isErrored ? printedSections(BOARD, e.props.text) : []
-    if (sections.length === 0) return next(e)
+    if (e.props.command !== STATUS_COMMAND || e.props.isErrored || !isPrintedOutput(e.props.text)) return next(e)
     const s = await read($, joy)
     if (!s) return next(e)
     const ui = $.ui.resolve(e)
     const { Box } = ui
     return (
       <Box marginY={1}>
-        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} updatedAt={stampOf(await read($, refreshedAt))} />
+        <JoyView ui={ui} s={s} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} updatedAt={stampOf(await read($, refreshedAt))} />
       </Box>
     )
   })

@@ -18,7 +18,7 @@ const CWD = '/home/u/Documents/joylangcenter'
 const mocks = (on: Parameters<Parameters<typeof test>[1]>[1]) => {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: '/home/u' }))
-  on('command.register', () => ({ value: { command: 'board' } }))
+  on('command.register', () => ({ value: { command: 'bot-status' } }))
   on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: 'offline' } }))
   on('fs.read', () => {
     throw new Error('ENOENT')
@@ -90,7 +90,7 @@ test('고정 화면의 새로고침·고정 해제 버튼', async ($, on) => {
   let runs = 0
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: '/home/u' }))
-  on('command.register', () => ({ value: { command: 'board' } }))
+  on('command.register', () => ({ value: { command: 'bot-status' } }))
   on('process.run', () => {
     runs++
     return { value: { exitCode: 0, stdout: '{"result":{"automations":[]}}', stderr: '' } }
@@ -100,7 +100,7 @@ test('고정 화면의 새로고침·고정 해제 버튼', async ($, on) => {
   on('store.get', () => ({ value: undefined }))
   on('store.set', () => ({ value: undefined }))
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'board', args: 'auto --pin' })
+  await $.command.run({ command: 'bot-status', args: '--pin' })
   const band = { plugin: PLUGIN, component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 30, bodyColumns: 120, scroll: { offset: 0, bodyRows: 30 } } } as const
   const ui = await $.ui.mount({ ...band, surface: 'terminal' })
   expect(await ui.find({ type: 'Button', key: 'close' })).toBeDefined()
