@@ -3,8 +3,8 @@ import type { EngineInterface } from 'claude-code'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
 export type Part = { text: string; color?: string; bold?: boolean; href?: string }
-/** 표 한 칸: 글자 하나 또는 색이 다른 조각 여러 개 */
-export type Cell = Part | { parts: Part[] }
+/** 표 한 칸: 글자 하나, 색이 다른 조각 여러 개, 또는 여러 줄(줄마다 조각들) */
+export type Cell = Part | { parts: Part[] } | { lines: Part[][] }
 /**
  * 표 열: `width` 는 넉넉할 때의 폭, `min` 은 줄일 수 있는 한계, `drop` 은 폭이 모자랄 때
  * 숨기는 순서(큰 수부터, 없으면 숨기지 않음).
@@ -44,8 +44,11 @@ export function layoutColumns(cols: Col[], avail: number): { shown: number[]; wi
 export const EMPTY: Part = { text: '—', color: 'inactive' }
 
 
-/** 한 칸의 글자 조각들 */
-const partsOf = (cell: Cell | undefined): Part[] => (!cell ? [] : 'parts' in cell ? cell.parts : [cell])
+/** 한 칸의 줄들(줄마다 글자 조각들) */
+export const linesOf = (cell: Cell | undefined): Part[][] => (!cell ? [[]] : 'lines' in cell ? (cell.lines.length > 0 ? cell.lines : [[]]) : 'parts' in cell ? [cell.parts] : [[cell]])
+
+/** 줄 여러 개를 한 칸으로. 한 줄이면 조각들 칸으로 둔다. */
+export const multiLine = (lines: Part[][]): Cell => (lines.length === 1 ? { parts: lines[0] ?? [] } : { lines })
 
 /**
  * 한 행에 든 그림 문자(이모지) 수.
@@ -54,16 +57,20 @@ const partsOf = (cell: Cell | undefined): Part[] => (!cell ? [] : 'parts' in cel
  * 테두리를 넘는다. 표 폭을 이 수만큼 줄여 넘치지 않게 한다.
  */
 export function wideCount(row: Cell[]): number {
-  return row.reduce((n, c) => n + partsOf(c).reduce((m, p) => m + (p.text.match(/\p{Extended_Pictographic}/gu)?.length ?? 0), 0), 0)
+  const count = (parts: Part[]) => parts.reduce((m, p) => m + (p.text.match(/\p{Extended_Pictographic}/gu)?.length ?? 0), 0)
+  // 여러 줄 칸이 있으면 화면 줄마다 세어 가장 많은 줄을 쓴다
+  const height = row.reduce((most, c) => Math.max(most, linesOf(c).length), 1)
+  let most = 0
+  for (let k = 0; k < height; k++) most = Math.max(most, row.reduce((n, c) => n + count(linesOf(c)[k] ?? []), 0))
+  return most
 }
 
 export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Cell[][]; avail: number }) {
   const { Box, Text, Link } = ui
   const slack = rows.reduce((n, r) => Math.max(n, wideCount(r)), 0)
   const { shown, widths, gap } = layoutColumns(cols, Math.max(10, avail - slack))
-  const cellOf = (cell: Cell | undefined, isHead: boolean) => {
-    const parts: Part[] = cell ? partsOf(cell) : [{ text: '' }]
-    return parts.map((p, i) => {
+  const partsLine = (parts: Part[], isHead: boolean) => {
+    return (parts.length > 0 ? parts : [{ text: '' }]).map((p, i) => {
       const text = (
         <Text key={String(i)} wrap="truncate-end" color={isHead ? 'subtle' : p.color} bold={isHead || p.bold} underline={Boolean(p.href)}>
           {p.text}
@@ -78,25 +85,37 @@ export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Ce
       )
     })
   }
-  const line = (cells: Cell[], isHead: boolean, key: string) => (
-    <Box key={key} flexDirection="row">
-      {shown.map((ci, k) => {
-        const c = cols[ci]
-        return (
-          <Box key={c?.title ?? String(ci)} flexDirection="row" flexShrink={0}>
-            {k > 0 && (
-              <Box paddingX={gap}>
-                <Text color="inactive">│</Text>
+  // 행 높이는 그 행에서 줄이 가장 많은 칸에 맞추고, 다른 칸은 첫 줄에 둔다. 세로줄도 그 높이만큼 긋는다
+  const line = (cells: Cell[], isHead: boolean, key: string) => {
+    const height = shown.reduce((most, ci) => Math.max(most, linesOf(cells[ci]).length), 1)
+    return (
+      <Box key={key} flexDirection="row">
+        {shown.map((ci, k) => {
+          const c = cols[ci]
+          return (
+            <Box key={c?.title ?? String(ci)} flexDirection="row" flexShrink={0}>
+              {k > 0 && (
+                <Box paddingX={gap} flexDirection="column">
+                  {Array.from({ length: height }, (_, row) => (
+                    <Text key={String(row)} color="inactive">
+                      │
+                    </Text>
+                  ))}
+                </Box>
+              )}
+              <Box flexDirection="column" width={widths[k]} flexShrink={0}>
+                {linesOf(cells[ci]).map((parts, row) => (
+                  <Box key={String(row)} flexDirection="row">
+                    {partsLine(parts, isHead)}
+                  </Box>
+                ))}
               </Box>
-            )}
-            <Box flexDirection="row" width={widths[k]} flexShrink={0}>
-              {cellOf(cells[ci], isHead)}
             </Box>
-          </Box>
-        )
-      })}
-    </Box>
-  )
+          )
+        })}
+      </Box>
+    )
+  }
   return (
     <Box flexDirection="column" width={avail}>
       {line(cols.map(c => ({ text: c.title })), true, 'head')}

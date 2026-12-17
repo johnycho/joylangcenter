@@ -100,7 +100,8 @@ export function warningsOf(s: JoyState): Part[] {
   for (const f of s.failed) out.push({ text: `🚩 ${f}: 실패 표시가 남아 있어 다음 실행을 건너뜁니다(원인을 확인한 뒤 파일을 지워야 다시 돕니다)`, color: 'error', bold: true })
   if (s.dirty > 0) out.push({ text: `❗ 미커밋 변경 ${s.dirty}개: 커밋·푸시 전까지 네이버 새 글 반영 worker 가 시작 확인에서 실패합니다`, color: 'warning', bold: true })
   if (s.ghAccount && s.ghAccount !== ACCOUNT) out.push({ text: `🔑 gh 계정 ${s.ghAccount}: 커밋·푸시 전에 ${ACCOUNT} 로 전환이 필요합니다`, color: 'warning' })
-  if (s.error) out.push({ text: `⚠️ 조회 실패 ${s.error}`, color: 'warning' })
+  // 조회 실패가 여럿이면 한 줄에 하나씩
+  for (const err of s.error.split('\n').filter(Boolean)) out.push({ text: `⚠️ 조회 실패 ${err}`, color: 'warning' })
   return out
 }
 
@@ -164,7 +165,7 @@ async function refresh($: Dollar): Promise<void> {
     dirty: git.out.split('\n').filter(l => l.trim()).length,
     ghAccount: activeAccount(`${gh.stdout}\n${gh.stderr}`),
     readAt: await $.clock.now(),
-    error: errors.join(' · '),
+    error: errors.join('\n'),
   }
   await update($, joy, () => value)
 }
