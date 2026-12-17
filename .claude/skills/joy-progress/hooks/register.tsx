@@ -223,7 +223,7 @@ export const register: Register = on => {
     if (s?.error) warnings.push({ text: `⚠️ 조회 실패 ${s.error}`, color: 'warning' })
     const hasIssue = warnings.some(w => w.color === 'error' || w.color === 'warning')
     return (
-      <Box flexDirection="column" gap={1}>
+      <Box flexDirection="column" gap={1} marginTop={1}>
         {wait && (
           <Text color="warning" bold wrap="truncate-end">
             {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}

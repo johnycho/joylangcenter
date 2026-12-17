@@ -2,6 +2,14 @@
 
 joylangcenter 세션 입력창 위에 joy-bot 자동화 상태를 보여 주는 Claude Code mod 입니다. Orca·상태 파일·git 은 읽기만 하고, joylangcenter 폴더에서 연 세션에서만 동작합니다.
 
+## 설치
+
+Claude Code 는 mod 를 사용자 범위 `~/.claude/skills/` 에서만 불러온다(프로젝트 `.claude/skills/` 의 mod 는 읽지 않음). PC 마다 한 번 링크를 건다. 새 세션부터 동작한다.
+
+```bash
+ln -sfn ~/Documents/joylangcenter/.claude/skills/joy-progress ~/.claude/skills/joy-progress
+```
+
 ## 보여 주는 것
 
 - **joy-bot 자동화 표** (항상): `자동화 │ 마지막 실행 │ 결과 │ 다음 실행`. 결과는 `✅ 완료`·`💤 건너뜀 · <precheck 출력>`·`⠹ 실행 중`·`❌ 실패 · <사유>`.
