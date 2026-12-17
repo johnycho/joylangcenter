@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activeAccount, ago, isRunning, parseLoose, statusCell, warningsOf, when } from '../hooks/register'
+import { BOARD, activeAccount, ago, isRunning, parseLoose, statusCell, warningsOf, when } from '../hooks/register'
+import { parseBoard } from '../hooks/board'
 
 test('제어 문자가 섞인 Orca JSON 을 읽는다', async () => {
   expect(parseLoose('{"a":"줄\n바꿈"}')).toEqual({ a: '줄 바꿈' })
@@ -31,4 +32,10 @@ test('경고가 없고 실행 중이 아니면 입력창 위 표를 숨길 조�
   expect(warningsOf({ ...base, dirty: 2 }).length).toBe(1)
   expect(warningsOf({ ...base, failed: ['x-failed'] }).length).toBe(1)
   expect(isRunning({ ...base, automations: [{ ...base.automations[0]!, status: 'running' }] })).toBe(true)
+})
+
+test('/board 인자를 읽는다', async () => {
+  expect(parseBoard(BOARD, '경고 --pin')).toEqual({ op: 'show', sections: ['warn'], display: 'pin' })
+  expect(parseBoard(BOARD, '')).toEqual({ op: 'choose', display: 'print' })
+  expect(parseBoard(BOARD, 'joy')).toEqual({ op: 'unknown' })
 })

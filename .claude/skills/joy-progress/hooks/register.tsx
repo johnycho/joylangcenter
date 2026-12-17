@@ -2,13 +2,15 @@
 //   - 자동화별 마지막 실행·결과·다음 실행, state/<이름>-failed 실패 표시(사람이 지워야 다음 실행)
 //   - 미커밋 변경 경고(새 글 반영 worker 가 시작 확인에서 실패한다), gh 계정(커밋·푸시는 johnycho)
 //   - 입력창 위 표는 경고(실패 표시·미커밋·gh 계정·조회 실패)가 있거나 실행 중이거나 고정했을 때만 보인다
-//   - /joy [--pin|--off|--help]: 자동화 표를 대화창에 출력하거나 입력창 위에 고정
+//   - /board [auto,warn] [--pin|--off|--help]: 자동화·경고를 골라 대화창에 출력하거나 입력창 위에 고정
 //   - 선택지 질문·계획 승인 창이 떠 있는 동안 대기 줄과 운영체제 알림
 // Orca·상태 파일·git 은 읽기만 한다.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { AutomationRow, JoyState } from '../types'
+import { printedSections, runBoard, sectionsOf } from './board'
+import type { BoardSpec } from './board'
 import { EMPTY, Table } from './table'
 import type { Cell, Col, Part, Ui } from './table'
 
@@ -22,7 +24,8 @@ const ACCOUNT = 'johnycho'
 const joy = atom({ plugin: 'joy-progress', key: 'joy' } as const, null, { shape: 'joy-1' })
 const waiting = atom({ plugin: 'joy-progress', key: 'waiting' } as const, '')
 const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
-const pinned = atom({ plugin: 'joy-progress', key: 'pinned' } as const, false)
+/** /board --pin 으로 고정한 절(쉼표로 이음), 없으면 빈 문자열 */
+const pin = atom({ plugin: 'joy-progress', key: 'pin' } as const, '')
 
 // ---------------------------------------------------------------- 읽기·해석 (순수 함수)
 
@@ -151,7 +154,7 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
-function JoyView({ ui, s, avail, frame }: { ui: Ui; s: JoyState; avail: number; frame: number }) {
+function JoyView({ ui, s, sections, avail, frame }: { ui: Ui; s: JoyState; sections: BoardSection[]; avail: number; frame: number }) {
   const { Box, Text } = ui
   const now = s.readAt
   const rows: Cell[][] = s.automations.map(a => [
@@ -160,14 +163,15 @@ function JoyView({ ui, s, avail, frame }: { ui: Ui; s: JoyState; avail: number; 
     statusCell(a.status, a.note, frame),
     { text: when(a.nextRunAt, now), color: 'subtle' },
   ])
-  const warnings = warningsOf(s)
+  const warnings = sections.includes('warn') ? warningsOf(s) : []
   return (
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
       <Box flexDirection="row" justifyContent="space-between">
         <Text bold>{`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`}</Text>
         <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
       </Box>
-      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />}
+      {sections.includes('auto') && (rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />)}
+      {!sections.includes('auto') && warnings.length === 0 && <Text color="subtle">경고 없음</Text>}
       {warnings.map(w => (
         <Text key={w.text} color={w.color} bold={w.bold} wrap="truncate-end">
           {w.text}
@@ -177,18 +181,33 @@ function JoyView({ ui, s, avail, frame }: { ui: Ui; s: JoyState; avail: number; 
   )
 }
 
-const JOY_USAGE = [
-  '| 명령 | 동작 |',
-  '|---|---|',
-  '| `/joy` | joy-bot 자동화 표를 대화창에 출력 |',
-  '| `/joy --pin` | 같은 표를 입력창 위에 고정 (계속 보이고 자동 갱신) |',
-  '| `/joy --off` | 고정 해제 |',
-  '| `/joy --help` | 이 사용법 |',
-  '',
-  '고정하지 않아도 경고(실패 표시·미커밋 변경·gh 계정·조회 실패)가 있거나 자동화가 실행 중이면 입력창 위에 보입니다.',
-].join('\n')
+export const BOARD_SECTIONS = ['auto', 'warn'] as const
+export type BoardSection = (typeof BOARD_SECTIONS)[number]
 
-const PRINT_HEAD = '🤖 joy-bot 자동화'
+export const BOARD: BoardSpec<BoardSection> = {
+  order: BOARD_SECTIONS,
+  aliases: { auto: 'auto', automation: 'auto', 자동화: 'auto', warn: 'warn', warning: 'warn', 경고: 'warn' },
+  names: { auto: '자동화', warn: '경고' },
+  choices: { auto: '자동화 (마지막·다음 실행·결과)', warn: '경고 (실패 표시·미커밋·gh 계정)' },
+  legend: '`auto`(자동화) 마지막·다음 실행·결과 · `warn`(경고) 실패 표시·미커밋 변경·gh 계정·조회 실패',
+}
+
+/** /board 의 기록용 요약(마크다운). 화면에는 CommandOutput·AbovePrompt 훅이 표를 그린다. */
+async function summary($: Dollar, sections: BoardSection[]): Promise<string> {
+  const s = await read($, joy)
+  if (!s) return '읽는 중입니다.'
+  const out: string[] = []
+  if (sections.includes('auto')) {
+    out.push('| 자동화 | 마지막 실행 | 결과 | 다음 실행 |', '|---|---|---|---|')
+    for (const a of s.automations) out.push(`| ${a.name} | ${ago(a.lastRunAt, s.readAt)} | ${statusCell(a.status, a.note).text} | ${when(a.nextRunAt, s.readAt)} |`)
+    out.push('')
+  }
+  if (sections.includes('warn')) {
+    const w = warningsOf(s)
+    out.push(w.length === 0 ? '경고 없음' : w.map(x => `- ${x.text}`).join('\n'))
+  }
+  return out.join('\n').trim()
+}
 
 export const register: Register = on => {
   let isActive = false
@@ -204,7 +223,11 @@ export const register: Register = on => {
     timers = []
     if (!isActive) return result
     await update($, waiting, () => '')
-    await $.command.register({ name: 'joy', description: 'joy-bot 자동화 표를 대화창에 출력한다: --pin 고정, --off 해제, --help', argumentHint: '[--pin|--off|--help]' })
+    await $.command.register({
+      name: 'board',
+      description: 'joy-bot 보드를 대화창에 출력한다: auto·warn 을 쉼표로 골라, --pin 이면 입력창 위 고정, --off 해제',
+      argumentHint: '[auto,warn] [--pin|--off|--help]',
+    })
     void refresh($)
     timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
     timers.push(
@@ -217,21 +240,14 @@ export const register: Register = on => {
     return result
   })
 
-  on('command.run', { command: 'joy' }, async ($, e) => {
-    const a = e.args.trim().toLowerCase()
-    if (a === '--help' || a === '-h') return { text: `**/joy 사용법**\n\n${JOY_USAGE}` }
-    if (a === '--off') {
-      await update($, pinned, () => false)
-      return { text: '입력창 위 고정을 해제했습니다.' }
-    }
-    if (a !== '' && a !== '--pin') return { text: `알 수 없는 입력입니다. 사용법:\n\n${JOY_USAGE}` }
-    await refresh($)
-    if (a === '--pin') {
-      await update($, pinned, () => true)
-      return { text: `${PRINT_HEAD}\n\n입력창 위에 고정했습니다. 해제는 /joy --off` }
-    }
-    return { text: PRINT_HEAD }
-  })
+  on('command.run', { command: 'board' }, async ($, e) =>
+    runBoard($, BOARD, e.args, {
+      getPin: () => read($, pin),
+      setPin: async p => void (await update($, pin, () => p)),
+      refresh: () => refresh($),
+      summary: sections => summary($, sections),
+    }),
+  )
 
   on('tool.call', async ($, e, next) => {
     if (!isActive) return next(e)
@@ -258,8 +274,9 @@ export const register: Register = on => {
     const s = await read($, joy)
     const wait = await read($, waiting)
     const frame = await read($, tick)
-    // 평소에는 숨기고, 고정했거나 경고가 있거나 실행 중일 때만 보인다
-    const show = Boolean(s) && ((await read($, pinned)) || warningsOf(s as JoyState).length > 0 || isRunning(s as JoyState))
+    // 평소에는 숨기고, 고정했거나 경고가 있거나 실행 중일 때만 보인다(고정하지 않았으면 두 절 모두)
+    const pinnedSections = sectionsOf(BOARD, await read($, pin))
+    const show = Boolean(s) && (pinnedSections.length > 0 || warningsOf(s as JoyState).length > 0 || isRunning(s as JoyState))
     if (!show && !wait) return next(e)
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
@@ -270,22 +287,22 @@ export const register: Register = on => {
             {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
           </Text>
         )}
-        {show && s && <JoyView ui={ui} s={s} avail={Math.max(40, e.props.bodyColumns)} frame={frame} />}
+        {show && s && <JoyView ui={ui} s={s} sections={pinnedSections.length > 0 ? pinnedSections : [...BOARD_SECTIONS]} avail={Math.max(40, e.props.bodyColumns)} frame={frame} />}
       </Box>
     )
   })
 
-  // /joy 결과 자리에 테두리 표로 그린다(상태가 바뀌면 다시 그림)
+  // /board 결과 자리에 테두리 표로 그린다(상태가 바뀌면 다시 그림)
   on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
-    // 명령 결과 글 앞에 Claude Code 가 붙이는 플러그인 이름("joy-progress: ")은 떼고 본다
-    if (e.props.command !== 'joy' || e.props.isErrored || !e.props.text.replace(/^[\w-]+:\s*/, '').startsWith(PRINT_HEAD)) return next(e)
+    const sections = e.props.command === 'board' && !e.props.isErrored ? printedSections(BOARD, e.props.text) : []
+    if (sections.length === 0) return next(e)
     const s = await read($, joy)
     if (!s) return next(e)
     const ui = $.ui.resolve(e)
     const { Box } = ui
     return (
       <Box marginY={1}>
-        <JoyView ui={ui} s={s} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} frame={await read($, tick)} />
+        <JoyView ui={ui} s={s} sections={sections} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} frame={await read($, tick)} />
       </Box>
     )
   })

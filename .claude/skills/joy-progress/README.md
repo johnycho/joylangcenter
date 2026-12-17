@@ -12,7 +12,7 @@ ln -sfn ~/Documents/joylangcenter/.claude/skills/joy-progress ~/.claude/skills/j
 
 ## 보여 주는 것
 
-- **joy-bot 자동화 표** (경고가 있거나 자동화가 실행 중이거나 `/joy --pin` 으로 고정했을 때만): `자동화 │ 마지막 실행 │ 결과 │ 다음 실행`. 결과는 `✅ 완료`·`💤 건너뜀 · <precheck 출력>`·`⠹ 실행 중`·`❌ 실패 · <사유>`.
+- **joy-bot 자동화 표** (경고가 있거나 자동화가 실행 중이거나 `/board --pin` 으로 고정했을 때만): `자동화 │ 마지막 실행 │ 결과 │ 다음 실행`. 결과는 `✅ 완료`·`💤 건너뜀 · <precheck 출력>`·`⠹ 실행 중`·`❌ 실패 · <사유>`.
 - **경고 줄**: `state/<이름>-failed` 가 남아 있으면 다음 실행을 건너뛴다는 표시, 미커밋 변경이 있으면 새 글 반영 worker 가 시작 확인에서 실패한다는 표시, gh 활성 계정이 johnycho 가 아니면 전환 필요 표시. 경고가 있으면 테두리가 노랑.
 - **선택 대기**: 선택지 질문·계획 승인 창이 떠 있는 동안 대기 줄과 운영체제 알림.
 - **승인 요청(확인 창)**: `bash ~/.claude/skills/joy-progress/bin/request-approval.sh --title "<무엇을>" [--detail "<근거>"]` 를 실행하면 사용자 설정 훅(`bin/confirm-hook.py`)이 그 탭에 Claude Code 확인 창을 띄운다(일반 권한 확인과 같아 Orca 에서 입력 대기 중). 허용 = 승인(종료코드 0), 거부 = 거절. 훅이 확인 창을 띄울 때 남긴 표시를 스크립트가 확인하므로, 훅 없이 실행되면 승인으로 보지 않는다(종료코드 2). mod 화면(카드 등)은 쓰지 않는다 — mod 의 tool.check 는 기본 보안 플러그인이 먼저 처리해 확인 창을 띄울 수 없다. 훅 등록은 사용자가 PC 마다 한 번: `! bash ~/.claude/skills/joy-progress/bin/install-hook.sh`.
@@ -21,10 +21,15 @@ ln -sfn ~/Documents/joylangcenter/.claude/skills/joy-progress ~/.claude/skills/j
 
 | 명령 | 동작 |
 |---|---|
-| `/joy` | 자동화 표를 대화창에 출력 |
-| `/joy --pin` | 입력창 위에 고정 (계속 보이고 자동 갱신) |
-| `/joy --off` | 고정 해제 |
-| `/joy --help` | 사용법 |
+| `/board` | 선택지 창에서 절을 골라(여러 개) 지금 대화창에 출력 |
+| `/board auto,warn` | 고른 절을 지금 대화창에 출력 |
+| `/board … --pin` | 입력창 위에 고정 (계속 보이고 자동 갱신) |
+| `/board --pin` | 선택지 창에서 절을 골라 고정 |
+| `/board --off` | 고정 전체 해제 |
+| `/board warn --off` | 고정된 것 중 해당 절만 빼기 |
+| `/board --help` | 사용법 |
+
+절 이름(쉼표·띄어쓰기로 여러 개, 한글 가능): `auto`(자동화) 마지막·다음 실행·결과, `warn`(경고) 실패 표시·미커밋 변경·gh 계정·조회 실패.
 
 ## 읽는 곳
 
