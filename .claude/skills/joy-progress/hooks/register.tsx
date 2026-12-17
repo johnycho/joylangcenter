@@ -1,37 +1,28 @@
 // joy-progress: joylangcenter 세션 입력창 위에 joy-bot 자동화 상태를 보여 준다.
 //   - 자동화별 마지막 실행·결과·다음 실행, state/<이름>-failed 실패 표시(사람이 지워야 다음 실행)
 //   - 미커밋 변경 경고(새 글 반영 worker 가 시작 확인에서 실패한다), gh 계정(커밋·푸시는 johnycho)
-//   - 선택지 질문·계획 승인·명령 확인 창이 떠 있는 동안 대기 줄과 운영체제 알림
+//   - 입력창 위 표는 경고(실패 표시·미커밋·gh 계정·조회 실패)가 있거나 실행 중이거나 고정했을 때만 보인다
+//   - /joy [--pin|--off|--help]: 자동화 표를 대화창에 출력하거나 입력창 위에 고정
+//   - 선택지 질문·계획 승인 창이 떠 있는 동안 대기 줄과 운영체제 알림
 // Orca·상태 파일·git 은 읽기만 한다.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
-import { CONFIRM_RE, RequestCards, decide, isOutside, mirrorWait, readRequests } from './approvals'
-import type { ApprovalRequest } from './approvals'
 
 import type { AutomationRow, JoyState } from '../types'
 import { EMPTY, Table } from './table'
-import type { Cell, Col, Part } from './table'
+import type { Cell, Col, Part, Ui } from './table'
 
 type Dollar = EngineInterface
 
 const REFRESH_MS = 60_000
 const FRAME_MS = 120
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
-const APPROVAL = '승인 대기: '
 const ACCOUNT = 'johnycho'
 
 const joy = atom({ plugin: 'joy-progress', key: 'joy' } as const, null, { shape: 'joy-1' })
 const waiting = atom({ plugin: 'joy-progress', key: 'waiting' } as const, '')
 const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
-// 승인 요청 카드(bin/request-approval.sh --title …): 같은 범위의 모든 세션에 [승인]·[거절] 카드를 띄우고 누르면 요청한 세션에 결과를 보낸다
-const requests = atom({ plugin: 'joy-progress', key: 'requests' } as const, [] as ApprovalRequest[], { shape: 'req-1' })
-const reqMsg = atom({ plugin: 'joy-progress', key: 'reqMsg' } as const, '')
-const MOD_NAME = 'joy-progress'
-const REQ_SCOPE = 'joylangcenter'
-const REQ_POLL_MS = 5000
-let reqHome = ''
-/** 이 mod 범위의 작업 폴더들 — 이 밖의 세션이 요청하면 범위 안 세션 하나가 함께 기다린다 */
-let scopeRoots: string[] = []
+const pinned = atom({ plugin: 'joy-progress', key: 'pinned' } as const, false)
 
 // ---------------------------------------------------------------- 읽기·해석 (순수 함수)
 
@@ -44,7 +35,7 @@ export function parseLoose(text: string): unknown {
 export function statusCell(status: string, note: string, frame = 0): Part {
   if (/^(completed|succeeded|success|done)$/.test(status)) return { text: '✅ 완료', color: 'success' }
   if (status === 'skipped_precheck') return { text: `💤 건너뜀${note ? ` · ${note}` : ''}`, color: 'subtle' }
-  if (/run|dispatch|pending|queued|start/.test(status)) return { text: `${SPINNER[frame % SPINNER.length] ?? ''} 실행 중`, color: 'suggestion', bold: true }
+  if (RUNNING.test(status)) return { text: `${SPINNER[frame % SPINNER.length] ?? ''} 실행 중`, color: 'suggestion', bold: true }
   if (/fail|error|timeout|cancel/.test(status)) return { text: `❌ 실패${note ? ` · ${note}` : ''}`, color: 'error', bold: true }
   return status ? { text: status, color: 'subtle' } : EMPTY
 }
@@ -69,6 +60,23 @@ export function when(ms: number | null, now: number): string {
   return new Date(now).toDateString() === d.toDateString() ? hm : `${DAYS[d.getDay()]} ${hm}`
 }
 
+const RUNNING = /run|dispatch|pending|queued|start/
+
+/** 실행 중인 자동화가 있는지 */
+export function isRunning(s: JoyState): boolean {
+  return s.automations.some(a => RUNNING.test(a.status))
+}
+
+/** 사람이 볼 경고 줄. 없으면 빈 배열(평소에는 입력창 위 표를 숨긴다). */
+export function warningsOf(s: JoyState): Part[] {
+  const out: Part[] = []
+  for (const f of s.failed) out.push({ text: `❗ ${f}: 실패 표시가 남아 있어 다음 실행을 건너뜁니다(원인을 확인한 뒤 파일을 지워야 다시 돕니다)`, color: 'error', bold: true })
+  if (s.dirty > 0) out.push({ text: `❗ 미커밋 변경 ${s.dirty}개: 커밋·푸시 전까지 네이버 새 글 반영 worker 가 시작 확인에서 실패합니다`, color: 'warning', bold: true })
+  if (s.ghAccount && s.ghAccount !== ACCOUNT) out.push({ text: `⏳ gh 계정 ${s.ghAccount}: 커밋·푸시 전에 ${ACCOUNT} 로 전환이 필요합니다`, color: 'warning' })
+  if (s.error) out.push({ text: `⚠️ 조회 실패 ${s.error}`, color: 'warning' })
+  return out
+}
+
 /** `gh auth status` 출력에서 활성 계정을 찾는다. */
 export function activeAccount(text: string): string {
   let current = ''
@@ -78,14 +86,6 @@ export function activeAccount(text: string): string {
     if (/Active account: true/.test(line) && current) return current
   }
   return ''
-}
-
-/** 확인 창이 묻는 호출을 짧게 적는다. */
-export function describeCall(tool: string, input: unknown): string {
-  const o = (input ?? {}) as Record<string, unknown>
-  if (tool === 'Bash' && typeof o.command === 'string') return o.command.replace(/\s+/g, ' ').slice(0, 80)
-  if (typeof o.file_path === 'string') return `${tool} ${o.file_path.split('/').slice(-2).join('/')}`
-  return tool.replace(/^mcp__/, '').replace(/__/g, ' ')
 }
 
 // ---------------------------------------------------------------- 조회
@@ -151,74 +151,44 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
-async function pollRequests($: EngineInterface): Promise<void> {
-  const list = (await readRequests($, reqHome)).filter(r => r.scope === REQ_SCOPE)
-  const before = await read($, requests)
-  if (list.map(r => r.id).join() !== before.map(r => r.id).join()) await update($, requests, () => list)
-  // 요청한 세션이 기다리지 않고 턴을 끝낸 요청: 범위 안이면 요청한 세션이, 범위 밖이면 범위 안 세션 하나가
-  // 확인 창(--confirm)을 띄운다 — 카드가 뜬 탭이 Orca 에서 확인 대기로 보이게.
-  {
-    const me = await $.session.id().catch(() => '')
-    for (const r of list.filter(x => !x.wait && (isOutside(x.origin, scopeRoots) || x.sessionId === me))) {
-      const script = `${reqHome}/.claude/skills/joy-progress/bin/request-approval.sh`
-      void mirrorWait(
-        $,
-        `confirm:${r.id}`,
-        `🙋 승인 요청 카드가 떠 있습니다: ${r.title}. \`bash ${script} --confirm ${r.id}\` 를 셸 제한 시간 600000ms 로 실행해 이 탭에 확인 창을 띄우세요(사용자가 허용하면 승인, 거부하면 거절). 결과가 나오면 다른 작업은 하지 말고 결과 한 줄만 보고하고 끝내세요.`,
-      )
-    }
-  }
-  // 범위 밖 세션이 --wait 로 기다리는 요청은 이 범위 세션 하나도 함께 기다리게 한다(그 탭도 작업 중으로 보이게)
-  for (const r of list.filter(x => x.wait && isOutside(x.origin, scopeRoots))) {
-    const script = `${reqHome}/.claude/skills/joy-progress/bin/request-approval.sh`
-    void mirrorWait(
-      $,
-      r.id,
-      `🙋 다른 세션(${(r.origin ?? '').split('/').slice(-2).join('/')})이 이 레포 승인을 기다립니다: ${r.title}. 이 세션에 확인 창을 띄워 사용자 결정을 받습니다. \`bash ${script} --confirm ${r.id}\` 를 셸 제한 시간 600000ms 로 실행하세요(확인 창이 뜹니다 — 사용자가 허용하면 승인, 거부하면 거절). 결과가 나오면 다른 작업은 하지 말고 결과 한 줄만 보고하고 끝내세요(실제 작업은 요청한 세션이 합니다).`,
-    )
-  }
-  // 새 요청은 운영체제 알림으로 한 번 알린다(같은 mod 를 쓰는 세션끼리 $.store 로 겹치지 않게)
-  try {
-    const notified = ((await $.store.get('notifiedRequests')) as string[] | undefined) ?? []
-    const fresh = list.filter(r => !notified.includes(r.id))
-    if (fresh.length > 0) {
-      await $.store.set('notifiedRequests', [...notified, ...fresh.map(r => r.id)].slice(-200))
-      for (const r of fresh) void $.ui.notify(`🙋 승인 요청: ${r.title}`)
-    }
-  } catch {
-    // 저장소를 못 쓰면 알림만 건너뛴다
-  }
+function JoyView({ ui, s, avail, frame }: { ui: Ui; s: JoyState; avail: number; frame: number }) {
+  const { Box, Text } = ui
+  const now = s.readAt
+  const rows: Cell[][] = s.automations.map(a => [
+    { text: `${a.enabled ? '' : '⏸ '}${a.name}`, bold: true, color: a.enabled ? undefined : 'subtle' },
+    { text: ago(a.lastRunAt, now), color: 'subtle' },
+    statusCell(a.status, a.note, frame),
+    { text: when(a.nextRunAt, now), color: 'subtle' },
+  ])
+  const warnings = warningsOf(s)
+  return (
+    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={avail}>
+      <Box flexDirection="row" justifyContent="space-between">
+        <Text bold>{`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`}</Text>
+        <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
+      </Box>
+      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={avail - 4} cols={COLS} rows={rows} />}
+      {warnings.map(w => (
+        <Text key={w.text} color={w.color} bold={w.bold} wrap="truncate-end">
+          {w.text}
+        </Text>
+      ))}
+    </Box>
+  )
 }
 
-async function onDecide($: EngineInterface, req: ApprovalRequest, ok: boolean, by: string): Promise<void> {
-  const m = await decide($, reqHome, req, ok, by)
-  await update($, reqMsg, () => m)
-  await pollRequests($)
-  $.clock.after(15_000, () => void update($, reqMsg, () => ''))
-}
+const JOY_USAGE = [
+  '| 명령 | 동작 |',
+  '|---|---|',
+  '| `/joy` | joy-bot 자동화 표를 대화창에 출력 |',
+  '| `/joy --pin` | 같은 표를 입력창 위에 고정 (계속 보이고 자동 갱신) |',
+  '| `/joy --off` | 고정 해제 |',
+  '| `/joy --help` | 이 사용법 |',
+  '',
+  '고정하지 않아도 경고(실패 표시·미커밋 변경·gh 계정·조회 실패)가 있거나 자동화가 실행 중이면 입력창 위에 보입니다.',
+].join('\n')
 
-/** 확인 창 문구. 결정할 요청이 없으면 빈 글(확인 창을 띄우지 않음). */
-async function confirmReason($: EngineInterface, target: string): Promise<string> {
-  const req = (await readRequests($, reqHome)).find(r => r.id === target)
-  return req ? `🙋 승인 요청: ${req.title} — 허용 = 승인, 거부 = 거절` : ''
-}
-
-/** 확인 창의 허용·거부를 승인·거절로 기록하고 요청한 세션(과 cc)에 알린다 */
-async function onConfirm($: EngineInterface, target: string, allowed: boolean): Promise<void> {
-  const req = (await readRequests($, reqHome)).find(r => r.id === target)
-  if (!req) return
-  // 확인 창 훅(bin/confirm-hook.py)이 실제로 확인 창을 띄웠을 때만 기록한다 — 훅이 없으면 확인 창 없이 실행됐으므로 승인하지 않는다
-  const marker = `${reqHome}/.local/state/claude-approvals/asked/${target}`
-  const asked = await $.fs.read(marker).catch(() => '')
-  if (asked !== 'asked') {
-    await update($, reqMsg, () => `⚠️ 확인 창 훅이 등록되지 않아 승인하지 않았습니다 — ! bash ~/.claude/skills/${MOD_NAME}/bin/install-hook.sh`)
-    return
-  }
-  await $.fs.write(marker, '')
-  const m = await decide($, reqHome, req, allowed, '확인 창', [], true)
-  await update($, reqMsg, () => m)
-  await pollRequests($)
-}
+const PRINT_HEAD = '🤖 joy-bot 자동화'
 
 export const register: Register = on => {
   let isActive = false
@@ -233,24 +203,34 @@ export const register: Register = on => {
     for (const t of timers) t.cancel()
     timers = []
     if (!isActive) return result
-    reqHome = (await $.env.get('HOME')) ?? ''
-    {
-      const home = reqHome
-      scopeRoots = [`${home}/Documents/joylangcenter`]
-    }
-    void pollRequests($)
-    timers.push($.clock.every(REQ_POLL_MS, () => void pollRequests($)))
     await update($, waiting, () => '')
+    await $.command.register({ name: 'joy', description: 'joy-bot 자동화 표를 대화창에 출력한다: --pin 고정, --off 해제, --help', argumentHint: '[--pin|--off|--help]' })
     void refresh($)
     timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
     timers.push(
       $.clock.every(FRAME_MS, async () => {
         const s = await read($, joy)
-        const moving = (await read($, waiting)) !== '' || (s?.automations ?? []).some(a => /run|dispatch|pending|queued|start/.test(a.status))
+        const moving = (await read($, waiting)) !== '' || (s ? isRunning(s) : false)
         if (moving) await update($, tick, n => (n + 1) % 1000)
       }),
     )
     return result
+  })
+
+  on('command.run', { command: 'joy' }, async ($, e) => {
+    const a = e.args.trim().toLowerCase()
+    if (a === '--help' || a === '-h') return { text: `**/joy 사용법**\n\n${JOY_USAGE}` }
+    if (a === '--off') {
+      await update($, pinned, () => false)
+      return { text: '입력창 위 고정을 해제했습니다.' }
+    }
+    if (a !== '' && a !== '--pin') return { text: `알 수 없는 입력입니다. 사용법:\n\n${JOY_USAGE}` }
+    await refresh($)
+    if (a === '--pin') {
+      await update($, pinned, () => true)
+      return { text: `${PRINT_HEAD}\n\n입력창 위에 고정했습니다. 해제는 /joy --off` }
+    }
+    return { text: PRINT_HEAD }
   })
 
   on('tool.call', async ($, e, next) => {
@@ -265,71 +245,47 @@ export const register: Register = on => {
         await update($, waiting, () => '')
       }
     }
-    const confirmTarget = e.tool === 'Bash' ? e.command.match(CONFIRM_RE)?.[1] : undefined
-    if (confirmTarget) {
-      const out = await next(e)
-      await update($, waiting, () => '')
-      await onConfirm($, confirmTarget, out.deny === undefined && !out.isError)
-      return out
-    }
-    let ran: Awaited<ReturnType<typeof next>>
-    try {
-      ran = await next(e)
-    } finally {
-      if ((await read($, waiting)).startsWith(APPROVAL)) await update($, waiting, () => '')
-    }
+    const ran = await next(e)
     const command = e.tool === 'Bash' ? e.command : ''
-    if (e.tool === 'Edit' || e.tool === 'Write' || /git\s|gh\s+auth|orca\s+automations|-failed/.test(command)) void refresh($)
+    // git 상태·계정·자동화·실패 표시가 바뀌는 명령 뒤에만 다시 읽는다(파일 편집마다 orca 를 부르지 않게)
+    if (/git\s|gh\s+auth|orca\s+automations|-failed/.test(command)) void refresh($)
     return ran
   })
 
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (!isActive || e.props.hasSurvey) return next(e)
-    const reqs = await read($, requests)
-    const rmsg = await read($, reqMsg)
     const s = await read($, joy)
     const wait = await read($, waiting)
     const frame = await read($, tick)
-    if (!s && !wait && reqs.length === 0 && !rmsg) return next(e)
+    // 평소에는 숨기고, 고정했거나 경고가 있거나 실행 중일 때만 보인다
+    const show = Boolean(s) && ((await read($, pinned)) || warningsOf(s as JoyState).length > 0 || isRunning(s as JoyState))
+    if (!show && !wait) return next(e)
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
-    const outer = Math.max(40, e.props.bodyColumns)
-    const now = s?.readAt ?? 0
-    const rows: Cell[][] = (s?.automations ?? []).map(a => [
-      { text: `${a.enabled ? '' : '⏸ '}${a.name}`, bold: true, color: a.enabled ? undefined : 'subtle' },
-      { text: ago(a.lastRunAt, now), color: 'subtle' },
-      statusCell(a.status, a.note, frame),
-      { text: when(a.nextRunAt, now), color: 'subtle' },
-    ])
-    const warnings: Part[] = []
-    for (const f of s?.failed ?? []) warnings.push({ text: `❗ ${f}: 실패 표시가 남아 있어 다음 실행을 건너뜁니다(원인을 확인한 뒤 파일을 지워야 다시 돕니다)`, color: 'error', bold: true })
-    if ((s?.dirty ?? 0) > 0) warnings.push({ text: `❗ 미커밋 변경 ${s?.dirty}개: 커밋·푸시 전까지 네이버 새 글 반영 worker 가 시작 확인에서 실패합니다`, color: 'warning', bold: true })
-    if (s && s.ghAccount && s.ghAccount !== ACCOUNT) warnings.push({ text: `⏳ gh 계정 ${s.ghAccount}: 커밋·푸시 전에 ${ACCOUNT} 로 전환이 필요합니다`, color: 'warning' })
-    if (s?.error) warnings.push({ text: `⚠️ 조회 실패 ${s.error}`, color: 'warning' })
-    const hasIssue = warnings.some(w => w.color === 'error' || w.color === 'warning')
     return (
       <Box flexDirection="column" gap={1} marginTop={1}>
-        <RequestCards ui={ui} reqs={reqs} avail={Math.max(40, e.props.bodyColumns)} msg={rmsg} onDecide={(r, ok) => void onDecide($, r, ok, 'joylangcenter')} />
         {wait && (
           <Text color="warning" bold wrap="truncate-end">
             {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
           </Text>
         )}
-        {s && (
-          <Box flexDirection="column" gap={1} borderStyle="round" borderColor={hasIssue ? 'warning' : 'claude'} paddingX={1} width={outer}>
-            <Box flexDirection="row" justifyContent="space-between">
-              <Text bold>{`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`}</Text>
-              <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
-            </Box>
-            {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} />}
-            {warnings.map(w => (
-              <Text key={w.text} color={w.color} bold={w.bold} wrap="truncate-end">
-                {w.text}
-              </Text>
-            ))}
-          </Box>
-        )}
+        {show && s && <JoyView ui={ui} s={s} avail={Math.max(40, e.props.bodyColumns)} frame={frame} />}
+      </Box>
+    )
+  })
+
+  // /joy 결과 자리에 테두리 표로 그린다(상태가 바뀌면 다시 그림)
+  on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
+    // 명령 결과 글 앞에 Claude Code 가 붙이는 플러그인 이름("joy-progress: ")은 떼고 본다
+    if (e.props.command !== 'joy' || e.props.isErrored || !e.props.text.replace(/^[\w-]+:\s*/, '').startsWith(PRINT_HEAD)) return next(e)
+    const s = await read($, joy)
+    if (!s) return next(e)
+    const ui = $.ui.resolve(e)
+    const { Box } = ui
+    return (
+      <Box marginY={1}>
+        <JoyView ui={ui} s={s} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} frame={await read($, tick)} />
       </Box>
     )
   })

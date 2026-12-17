@@ -1,4 +1,5 @@
 // 표 그리기: 칸 너비를 고정한 행을 쌓아 열을 맞추고, 쓸 수 있는 폭에 맞춰 간격·열 폭·숨길 열을 정한다.
+// inbound-progress·blog-progress·joy-progress 가 같은 내용을 쓴다(레포가 달라 각자 사본) — 고치면 세 사본을 똑같이 맞춘다.
 import type { EngineInterface } from 'claude-code'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
@@ -7,9 +8,9 @@ export type Part = { text: string; color?: string; bold?: boolean; href?: string
 export type Cell = Part | { parts: Part[] }
 /**
  * 표 열: `width` 는 넉넉할 때의 폭, `min` 은 줄일 수 있는 한계, `drop` 은 폭이 모자랄 때
- * 숨기는 순서(큰 수부터, 없으면 숨기지 않음), `flex` 는 남는 폭을 가져가는 열.
+ * 숨기는 순서(큰 수부터, 없으면 숨기지 않음).
  */
-export type Col = { title: string; width: number; min?: number; drop?: number; flex?: boolean }
+export type Col = { title: string; width: number; min?: number; drop?: number }
 
 const GAP_MIN = 1
 const GAP_MAX = 4

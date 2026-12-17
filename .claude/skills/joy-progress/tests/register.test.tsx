@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activeAccount, ago, parseLoose, statusCell, when } from '../hooks/register'
+import { activeAccount, ago, isRunning, parseLoose, statusCell, warningsOf, when } from '../hooks/register'
 
 test('제어 문자가 섞인 Orca JSON 을 읽는다', async () => {
   expect(parseLoose('{"a":"줄\n바꿈"}')).toEqual({ a: '줄 바꿈' })
@@ -22,4 +22,13 @@ test('시각 표시', async () => {
 
 test('gh 활성 계정', async () => {
   expect(activeAccount('  ✓ Logged in to github.com account johnycho (keyring)\n  - Active account: true')).toBe('johnycho')
+})
+
+test('경고가 없고 실행 중이 아니면 입력창 위 표를 숨길 조건이 된다', async () => {
+  const base = { automations: [{ name: 'a', enabled: true, lastRunAt: null, nextRunAt: null, status: 'completed', note: '' }], failed: [], dirty: 0, ghAccount: 'johnycho', readAt: 0, error: '' }
+  expect(warningsOf(base)).toEqual([])
+  expect(isRunning(base)).toBe(false)
+  expect(warningsOf({ ...base, dirty: 2 }).length).toBe(1)
+  expect(warningsOf({ ...base, failed: ['x-failed'] }).length).toBe(1)
+  expect(isRunning({ ...base, automations: [{ ...base.automations[0]!, status: 'running' }] })).toBe(true)
 })
