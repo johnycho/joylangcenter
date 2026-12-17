@@ -52,8 +52,9 @@ export function parseBoard<S extends string>(spec: BoardSpec<S>, args: string): 
 export const PRINT_HEAD = '📋 화면 출력: '
 
 export function printedSections<S extends string>(spec: BoardSpec<S>, text: string): S[] {
-  // 명령 결과 글 앞에 Claude Code 가 붙이는 플러그인 이름("blog-progress: ")은 떼고 본다
-  const first = (text.split('\n')[0] ?? '').replace(/^[\w-]+:\s*/, '')
+  // 명령 결과 글 앞에 Claude Code 가 붙이는 플러그인 이름은 떼고 본다. 같은 명령을 여러 mod 가 등록하면
+  // "blog-progress+joy-progress+inbound-progress: " 처럼 이름이 + 로 이어진다
+  const first = (text.split('\n')[0] ?? '').replace(/^[\w+-]+:\s*/, '')
   if (!first.startsWith(PRINT_HEAD)) return []
   const names = first.slice(PRINT_HEAD.length).split(' · ')
   return spec.order.filter(x => names.includes(spec.names[x]))
