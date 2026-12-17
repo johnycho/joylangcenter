@@ -174,7 +174,7 @@ export function commitMessageOf(command: string): { file?: string; text?: string
 const KIND: Record<DraftKind, { icon: string; label: string }> = {
   spec: { icon: '📋', label: '작업 지시서' },
   commit: { icon: '✍️', label: '커밋 메시지' },
-  jira: { icon: '🎫', label: 'Jira 본문 초안' },
+  jira: { icon: '🏷️', label: 'Jira 본문 초안' },
   confluence: { icon: '📄', label: 'Confluence 초안' },
   message: { icon: '💬', label: '메시지 초안' },
   markdown: { icon: '📝', label: '' },
@@ -374,10 +374,10 @@ function filesOf(context: string): { repo: string; base: string; files: { path: 
 
 /** 앞 줄의 낱말과 내용으로 커밋이 아닌 초안의 종류를 정한다. 초안이 아니면 null. */
 function draftKindOf(context: string, lang: string, body: string): Pick<AnswerDraft, 'kind' | 'icon' | 'label'> | null {
-  if (/json/i.test(lang) || body.trim().startsWith('{')) return adfToMarkdown(body) !== null ? { kind: 'jira', icon: '🎫', label: /댓글|comment/i.test(context) ? 'Jira 댓글 초안' : 'Jira 본문 초안' } : null
+  if (/json/i.test(lang) || body.trim().startsWith('{')) return adfToMarkdown(body) !== null ? { kind: 'jira', icon: '🏷️', label: /댓글|comment/i.test(context) ? 'Jira 댓글 초안' : 'Jira 본문 초안' } : null
   if (/html|xml/i.test(lang) || /<(h[1-6]|p|table)[\s>]/.test(body)) return { kind: 'confluence', icon: '📄', label: 'Confluence 초안' }
   if (/PR\s*(본문|body|설명)|pull request/i.test(context)) return { kind: 'pr', icon: '📝', label: 'PR 본문 초안' }
-  if (/jira|티켓\s*(본문|댓글)/i.test(context)) return { kind: 'jira', icon: '🎫', label: /댓글/.test(context) ? 'Jira 댓글 초안' : 'Jira 본문 초안' }
+  if (/jira|티켓\s*(본문|댓글)/i.test(context)) return { kind: 'jira', icon: '🏷️', label: /댓글/.test(context) ? 'Jira 댓글 초안' : 'Jira 본문 초안' }
   if (/confluence|위키|컨플/i.test(context)) return { kind: 'confluence', icon: '📄', label: 'Confluence 초안' }
   if (MESSAGE_CONTEXT.test(context)) return { kind: 'message', icon: '💬', label: '메시지 초안' }
   if ((body.match(/^##\s+\S/gm) ?? []).length >= 2) return { kind: 'markdown', icon: '📝', label: '초안' }
@@ -419,7 +419,7 @@ export function parseAnswerDrafts(text: string): AnswerDraft[] {
       for (; i < lines.length && /^\s*\|/.test(lines[i] ?? ''); i++) block.push(lines[i] ?? '')
       for (; i < lines.length && (lines[i] ?? '').trim() && !/^\s*(```|#)/.test(lines[i] ?? ''); i++) block.push(lines[i] ?? '')
       i--
-      out.push({ ...EMPTY_DRAFT, kind: 'jira', icon: '🎫', label: 'Jira 갱신안', body: block.join('\n') })
+      out.push({ ...EMPTY_DRAFT, kind: 'jira', icon: '🏷️', label: 'Jira 갱신안', body: block.join('\n') })
       continue
     }
     // 코드 블록 없이 쓴 PR 본문: 'PR 본문'·'PR 초안' 줄 뒤에 ## 헤딩이 이어지면 다음 구분선(---)이나 끝까지
@@ -585,7 +585,7 @@ function optionOf(command: string, names: string[]): string | null {
 /** 본문 파일·JSON 을 Jira(ADF)·Confluence(storage)·Slack 블록·마크다운 가운데 맞는 것으로 풀어 카드 내용으로 */
 function bodyDraft(text: string, hint: string): Pick<AnswerDraft, 'kind' | 'icon' | 'label' | 'body' | 'title'> {
   const adf = adfToMarkdown(text)
-  if (adf !== null) return { kind: 'jira', icon: '🎫', label: /comment|댓글/i.test(hint) ? 'Jira 댓글 초안' : 'Jira 본문 초안', body: adf, title: jsonTitle(text) }
+  if (adf !== null) return { kind: 'jira', icon: '🏷️', label: /comment|댓글/i.test(hint) ? 'Jira 댓글 초안' : 'Jira 본문 초안', body: adf, title: jsonTitle(text) }
   const slack = slackBlocksToMarkdown(text)
   if (slack !== null) return { kind: 'message', icon: '💬', label: '메시지 초안', body: slack, title: '' }
   let storage = ''
@@ -687,9 +687,9 @@ export function mcpDraft(tool: string, input: unknown): AnswerDraft | null {
     const title = str(a.summary ?? fields.summary)
     const body = str(a.description ?? fields.description)
     const key = str(a.issueIdOrKey ?? a.issueKey)
-    return { ...EMPTY_DRAFT, kind: 'jira', icon: '🎫', label: /create/i.test(tool) ? 'Jira 이슈 생성' : 'Jira 이슈 수정', repo: key, title, body }
+    return { ...EMPTY_DRAFT, kind: 'jira', icon: '🏷️', label: /create/i.test(tool) ? 'Jira 이슈 생성' : 'Jira 이슈 수정', repo: key, title, body }
   }
-  if (/addCommentToJiraIssue/i.test(tool)) return { ...EMPTY_DRAFT, kind: 'jira', icon: '🎫', label: 'Jira 댓글', repo: str(a.issueIdOrKey), body: str(a.commentBody ?? a.body) }
+  if (/addCommentToJiraIssue/i.test(tool)) return { ...EMPTY_DRAFT, kind: 'jira', icon: '🏷️', label: 'Jira 댓글', repo: str(a.issueIdOrKey), body: str(a.commentBody ?? a.body) }
   if (/createConfluencePage|updateConfluencePage/i.test(tool)) {
     const raw = str(a.body)
     const body = /<(h[1-6]|p|table|ul|ac:[\w-]+)[\s>]/.test(raw) ? storageToMarkdown(raw) : raw
