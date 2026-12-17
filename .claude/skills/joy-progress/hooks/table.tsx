@@ -26,14 +26,15 @@ export function cellWidth(s: string): number {
 }
 
 /**
- * 열 폭을 내용에 맞춘다: 머리 글과 칸들의 가장 긴 줄 폭(+1 여유)을 그 열의 폭으로 쓰고, `max` 를 넘지 않게 한다.
+ * 열 폭을 내용에 맞춘다: 머리 글과 칸들의 가장 긴 줄 폭을 그 열의 폭으로 쓰고, `max` 를 넘지 않게 한다.
+ * 열 사이는 세로줄 양옆 간격이 띄우므로 열 폭에 여유 칸을 더하지 않는다(좁은 화면에서 내용이 잘리지 않게).
  * 내용이 `min` 보다 짧으면 `min` 도 내용 폭으로 낮춰 짧은 열이 넓어지지 않게 한다.
  */
 export function measureColumns(cols: Col[], rows: Cell[][]): Col[] {
   if (rows.length === 0) return cols
   return cols.map((c, i) => {
     const longest = Math.max(cellWidth(c.title), ...rows.flatMap(r => linesOf(r[i]).map(l => cellWidth(l.map(p => p.text).join('')))))
-    const width = Math.min(c.max ?? MAX_DEFAULT, longest + 1)
+    const width = Math.min(c.max ?? MAX_DEFAULT, longest)
     return { ...c, width, min: Math.min(c.min ?? width, width) }
   })
 }
