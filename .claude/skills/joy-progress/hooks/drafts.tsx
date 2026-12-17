@@ -1,5 +1,7 @@
 // 초안 카드(작업 지시서·커밋 메시지·Jira·Confluence·메시지 초안·그 밖 마크다운): 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
 import { Markdown } from './markdown'
+import { LedgerRows, isLedgerHeader, parseLedgerTable } from './rulesync'
+import type { LedgerRow } from './rulesync'
 import type { Ui } from './table'
 
 export type DraftKind = 'spec' | 'commit' | 'jira' | 'confluence' | 'message' | 'markdown'
@@ -277,7 +279,7 @@ const isDoc = <T,>(d: T | null): d is T => d !== null
 
 /** Claude 본문의 코드 블록·인용에서 찾은 초안 한 건. */
 export type AnswerDraft = {
-  kind: DraftKind | 'pr'
+  kind: DraftKind | 'pr' | 'ledger'
   icon: string
   label: string
   /** 앞 줄의 `*레포*` */
@@ -289,6 +291,8 @@ export type AnswerDraft = {
   body: string
   /** 커밋 메시지의 Co-Authored-By 줄들 */
   trailers: string[]
+  /** rule-sync 대응표 행(대응표일 때) */
+  rows?: LedgerRow[]
 }
 
 const COMMIT_TITLE = /^(feat|fix|refactor|docs|test|chore|adjust|modify|config|remove|rename|hotfix|style|perf|build|ci)(\([^)]*\))?!?:\s/i
@@ -343,6 +347,15 @@ export function parseAnswerDrafts(text: string): AnswerDraft[] {
     return ctx.join('\n')
   }
   for (let i = 0; i < lines.length; i++) {
+    // 처리·근거 열이 있는 마크다운 표는 rule-sync 대응표 카드로
+    if (isLedgerHeader(lines[i] ?? '')) {
+      const table: string[] = []
+      for (; i < lines.length && /^\s*\|/.test(lines[i] ?? ''); i++) table.push(lines[i] ?? '')
+      i--
+      const rows = parseLedgerTable(table.join('\n'))
+      if (rows.length > 0) out.push({ kind: 'ledger', icon: '✍️', label: 'rule-sync 대응표', repo: '', base: '', files: [], title: '', body: '', trailers: [], rows })
+      continue
+    }
     const open = (lines[i] ?? '').match(/^\s*```\s*([\w-]*)\s*$/)
     const quote = /^\s*>\s?/.test(lines[i] ?? '') && !/^\s*>\s?/.test(lines[i - 1] ?? '')
     if (!open && !quote) continue
@@ -380,7 +393,7 @@ export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft;
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
-      <Text bold>{`${d.icon} ${[d.label, d.repo].filter(Boolean).join(' · ')}`}</Text>
+      <Text bold>{`${d.icon} ${[d.label, d.repo, d.rows ? `${d.rows.length}건` : ''].filter(Boolean).join(' · ')}`}</Text>
       {d.base && (
         <Text color="subtle" wrap="wrap">
           {d.base}
@@ -397,6 +410,7 @@ export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft;
         </Text>
       )}
       {d.body.trim() ? <Markdown ui={ui} text={d.body} width={width - 4} /> : null}
+      {d.rows && d.rows.length > 0 ? <LedgerRows ui={ui} rows={d.rows} width={width - 4} /> : null}
       {d.trailers.map(t => (
         <Text key={t} color="inactive" wrap="wrap">
           {t}
