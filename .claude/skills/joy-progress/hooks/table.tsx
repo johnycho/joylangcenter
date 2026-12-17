@@ -44,11 +44,25 @@ export function layoutColumns(cols: Col[], avail: number): { shown: number[]; wi
 export const EMPTY: Part = { text: '—', color: 'inactive' }
 
 
+/** 한 칸의 글자 조각들 */
+const partsOf = (cell: Cell | undefined): Part[] => (!cell ? [] : 'parts' in cell ? cell.parts : [cell])
+
+/**
+ * 한 행에 든 그림 문자(이모지) 수.
+ *
+ * <p>터미널은 그림 문자를 두 칸으로 그리는데 칸 폭 계산은 한 칸으로 셀 때가 있어, 그 수만큼 행이 오른쪽으로 밀려
+ * 테두리를 넘는다. 표 폭을 이 수만큼 줄여 넘치지 않게 한다.
+ */
+export function wideCount(row: Cell[]): number {
+  return row.reduce((n, c) => n + partsOf(c).reduce((m, p) => m + (p.text.match(/\p{Extended_Pictographic}/gu)?.length ?? 0), 0), 0)
+}
+
 export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Cell[][]; avail: number }) {
   const { Box, Text, Link } = ui
-  const { shown, widths, gap } = layoutColumns(cols, avail)
+  const slack = rows.reduce((n, r) => Math.max(n, wideCount(r)), 0)
+  const { shown, widths, gap } = layoutColumns(cols, Math.max(10, avail - slack))
   const cellOf = (cell: Cell | undefined, isHead: boolean) => {
-    const parts: Part[] = !cell ? [{ text: '' }] : 'parts' in cell ? cell.parts : [cell]
+    const parts: Part[] = cell ? partsOf(cell) : [{ text: '' }]
     return parts.map((p, i) => {
       const text = (
         <Text key={String(i)} wrap="truncate-end" color={isHead ? 'subtle' : p.color} bold={isHead || p.bold} underline={Boolean(p.href)}>
