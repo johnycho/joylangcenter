@@ -25,7 +25,7 @@ export function parseRequests(text: string, nowSec: number): ApprovalRequest[] {
       if (!r.id || !r.sessionId || !r.title) continue
       if (r.at && nowSec - r.at > DAY) continue
       if (out.some(x => x.id === r.id)) continue
-      out.push({ id: r.id, sessionId: r.sessionId, scope: r.scope ?? 'other', title: r.title, detail: r.detail ?? '', cwd: r.cwd ?? '', at: r.at ?? nowSec })
+      out.push({ id: r.id, sessionId: r.sessionId, scope: r.scope ?? 'other', title: r.title, detail: r.detail ?? '', cwd: r.cwd ?? '', at: r.at ?? nowSec, orcaPath: r.orcaPath, prevComment: r.prevComment })
     } catch {
       // 깨진 줄은 건너뛴다
     }
@@ -38,6 +38,23 @@ export async function readRequests($: Dollar, home: string): Promise<ApprovalReq
     return parseRequests(await $.fs.read(requestsFile(home)), Math.floor((await $.clock.now()) / 1000))
   } catch {
     return []
+  }
+}
+
+/**
+ * 기다리는 동안 표시한 Orca 작업 공간(안 읽음 + 메모 "🙋/✍️ 승인 대기")을 원래 메모·읽음으로 되돌린다.
+ * 그 사이 메모가 다른 내용으로 바뀌었으면 건드리지 않는다.
+ */
+export async function orcaRestore($: Dollar, path: string | undefined, prev: string | undefined): Promise<void> {
+  if (!path) return
+  try {
+    const show = await $.process.run(['orca', 'worktree', 'show', '--worktree', `path:${path}`, '--json'], { timeoutMs: 15_000 })
+    const d = JSON.parse(show.stdout.replace(/[\u0000-\u001f]/g, ' ')) as { result?: { worktree?: { comment?: string }; comment?: string } }
+    const now = d.result?.worktree?.comment ?? d.result?.comment ?? ''
+    if (!/^(🙋|✍️) 승인 대기/.test(now)) return
+    await $.process.run(['orca', 'worktree', 'set', '--worktree', `path:${path}`, `--comment=${prev ?? ''}`, '--read'], { timeoutMs: 15_000 })
+  } catch {
+    // Orca 가 없거나 실패하면 표시만 남는다
   }
 }
 
@@ -57,6 +74,7 @@ export async function decide($: Dollar, home: string, req: ApprovalRequest, ok: 
     ? `✅ 승인(${time}, ${by}): ${req.title}. 사용자가 승인 카드에서 승인했으니 이어서 진행하세요.`
     : `❌ 거절(${time}, ${by}): ${req.title}. 사용자가 승인 카드에서 거절했으니 진행하지 말고, 필요하면 무엇을 바꿀지 사용자에게 물으세요.`
   await removeRequest($, home, req.id)
+  void orcaRestore($, req.orcaPath, req.prevComment)
   const me = await $.session.id()
   const targets = [req.sessionId, ...cc.filter(id => id !== req.sessionId)]
   const failed: string[] = []
