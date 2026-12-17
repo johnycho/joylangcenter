@@ -164,6 +164,19 @@ async function pollRequests($: EngineInterface): Promise<void> {
   const list = (await readRequests($, reqHome)).filter(r => r.scope === REQ_SCOPE)
   const before = await read($, requests)
   if (list.map(r => r.id).join() !== before.map(r => r.id).join()) await update($, requests, () => list)
+  // 요청한 세션이 기다리지 않고 턴을 끝낸 요청: 범위 안이면 요청한 세션이, 범위 밖이면 범위 안 세션 하나가
+  // 확인 창(--confirm)을 띄운다 — 카드가 뜬 탭이 Orca 에서 확인 대기로 보이게.
+  {
+    const me = await $.session.id().catch(() => '')
+    for (const r of list.filter(x => !x.wait && (isOutside(x.origin, scopeRoots) || x.sessionId === me))) {
+      const script = `${reqHome}/.claude/skills/joy-progress/bin/request-approval.sh`
+      void mirrorWait(
+        $,
+        `confirm:${r.id}`,
+        `🙋 승인 요청 카드가 떠 있습니다: ${r.title}. \`bash ${script} --confirm ${r.id}\` 를 셸 제한 시간 600000ms 로 실행해 이 탭에 확인 창을 띄우세요(사용자가 허용하면 승인, 거부하면 거절). 결과가 나오면 다른 작업은 하지 말고 결과 한 줄만 보고하고 끝내세요.`,
+      )
+    }
+  }
   // 범위 밖 세션이 --wait 로 기다리는 요청은 이 범위 세션 하나도 함께 기다리게 한다(그 탭도 작업 중으로 보이게)
   for (const r of list.filter(x => x.wait && isOutside(x.origin, scopeRoots))) {
     const script = `${reqHome}/.claude/skills/joy-progress/bin/request-approval.sh`
