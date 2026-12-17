@@ -41,6 +41,7 @@ test('ADF·storage HTML 을 마크다운으로 푼다', async () => {
 test('커밋 메시지·글 속 경로·최신 것만', async () => {
   expect(commitMessageOf('git commit -F /tmp/commit-msg.txt')).toEqual({ file: '/tmp/commit-msg.txt' })
   expect(commitMessageOf('git commit -m "feat: a" -m "본문"')).toEqual({ text: 'feat: a\n\n본문' })
+  expect(commitMessageOf("git commit -q -F - <<'EOF'\nfix: 제목\n\n본문\nEOF")).toEqual({ text: 'fix: 제목\n\n본문' })
   expect(commitMessageOf("git commit -m \"$(cat <<'EOF'\nfix: b\n\n줄\nEOF\n)\"")).toEqual({ text: 'fix: b\n\n줄' })
   expect(commitMessageOf('git status')).toBe(null)
   expect(draftDocPathsOf('지시서 /tmp/s/specs/a.md, 초안 /tmp/pr-1.md, 문서 /repo/README.md')).toEqual(['/tmp/s/specs/a.md'])

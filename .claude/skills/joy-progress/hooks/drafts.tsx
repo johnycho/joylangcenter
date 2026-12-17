@@ -151,13 +151,20 @@ export function storageToMarkdown(html: string): string {
   return decode(s).split('\n').map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
+/** 명령에 붙은 첫 heredoc 본문. 없으면 null */
+function heredocText(command: string): string | null {
+  const m = command.match(/<<-?\s*['"]?(\w+)['"]?\n([\s\S]*?)\n\s*\1\b/)
+  return m ? (m[2] ?? '') : null
+}
+
 /** git commit 명령에서 메시지 파일(-F)이나 메시지 글(-m, heredoc)을 뽑는다. 커밋이 아니면 null. */
 export function commitMessageOf(command: string): { file?: string; text?: string } | null {
   if (!/\bgit\b[^\n]*\bcommit\b/.test(command)) return null
   const file = command.match(/\bcommit\b[^\n]*?(?:-F|--file)[=\s]+["']?([^\s"']+)/)?.[1]
-  if (file) return { file }
-  const heredoc = command.match(/<<-?\s*['"]?(\w+)['"]?\n([\s\S]*?)\n\s*\1\b/)
-  if (heredoc) return { text: heredoc[2] ?? '' }
+  // -F - 는 표준입력(heredoc)으로 받은 메시지다
+  if (file && file !== '-') return { file }
+  const heredoc = heredocText(command)
+  if (heredoc !== null) return { text: heredoc }
   const ms = [...command.matchAll(/(?:-m|--message)[=\s]+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/g)].map(m => (m[1] ?? m[2] ?? '').replace(/\\"/g, '"'))
   return ms.length > 0 ? { text: ms.join('\n\n') } : null
 }
@@ -625,8 +632,10 @@ export async function bashDrafts(command: string, stdout: string, read: Reader, 
   }
   if (/\bgh\s+pr\s+create\b/.test(command)) {
     const title = optionOf(command, ['--title', '-t']) ?? ''
-    const file = optionOf(command, ['--body-file', '-F'])
-    const body = file ? await tryRead(file) : optionOf(command, ['--body', '-b'])
+    const named = optionOf(command, ['--body-file', '-F'])
+    // --body-file - 는 표준입력(heredoc)으로 받은 본문이다
+    const file = named === '-' ? null : named
+    const body = named === '-' ? heredocText(command) : file ? await tryRead(file) : optionOf(command, ['--body', '-b'])
     if (title || body !== null) out.push({ ...EMPTY_DRAFT, kind: 'pr', icon: '📝', label: 'PR 초안', base: file ?? '', title, body: body ?? (file ? `파일을 읽지 못했습니다: ${file}` : '') })
   }
   if (/\bgh\s+pr\s+merge\b/.test(command)) {
