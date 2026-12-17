@@ -1,0 +1,18 @@
+# joy-progress
+
+joylangcenter 세션 입력창 위에 joy-bot 자동화 상태를 보여 주는 Claude Code mod 입니다. Orca·상태 파일·git 은 읽기만 하고, joylangcenter 폴더에서 연 세션에서만 동작합니다.
+
+## 보여 주는 것
+
+- **joy-bot 자동화 표** (항상): `자동화 │ 마지막 실행 │ 결과 │ 다음 실행`. 결과는 `✅ 완료`·`💤 건너뜀 · <precheck 출력>`·`⠹ 실행 중`·`❌ 실패 · <사유>`.
+- **경고 줄**: `state/<이름>-failed` 가 남아 있으면 다음 실행을 건너뛴다는 표시, 미커밋 변경이 있으면 새 글 반영 worker 가 시작 확인에서 실패한다는 표시, gh 활성 계정이 johnycho 가 아니면 전환 필요 표시. 경고가 있으면 테두리가 노랑.
+- **승인·선택 대기**: 선택지 질문·계획 승인·명령 확인 창이 떠 있는 동안 대기 줄과 운영체제 알림.
+
+## 읽는 곳
+
+| 정보 | 출처 | 주기 |
+|---|---|---|
+| 자동화 목록·마지막·다음 실행 | `orca automations list --json` (joy-bot `bot.json` id 로 거름) | 1분, git·orca 명령 직후 |
+| 마지막 실행 결과 | `orca automations runs --id <id> --limit 1 --json` | 1분 |
+| 실패 표시 | `~/.orca/bots/joy-bot/state/*-failed` | 1분 |
+| 미커밋 변경·gh 계정 | `git status --porcelain`, `gh auth status` | 1분 |

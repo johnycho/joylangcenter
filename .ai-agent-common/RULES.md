@@ -23,13 +23,13 @@
 | 항목 | Claude Code | Codex |
 |---|---|---|
 | 지침 | `CLAUDE.md` | `AGENTS.md` (둘 다 `.ai-agent-common/RULES.md` 링크) |
-| skill 호출 | `/blog-post` (`.claude/skills` — `.ai-agent-common/skills` 링크) | `$blog-post` (`.agents/skills` — 같은 폴더로 가는 링크). 본문의 `/<이름>` 은 `$<이름>` 으로 읽는다 |
+| skill 호출 | `/blog-post` (`.claude/skills/<이름>` — `.ai-agent-common/skills/<이름>` 링크) | `$blog-post` (`.agents/skills` — 같은 폴더로 가는 링크). 본문의 `/<이름>` 은 `$<이름>` 으로 읽는다 |
 | 사용자 확인·선택 | `AskUserQuestion` 선택지 창 | 번호 선택지를 텍스트로 제시하고 번호로 답받는다 (`1. <안> (추천)` `2. <안>` …) |
 | 명령 실행 확인 창 | 훅의 `ask` | `.codex/rules/*.rules` 의 `prompt` 규칙. 규칙이 알아보지 못하는 형태(묶은 명령 등)는 훅이 막고 단독 명령으로 다시 실행하라고 안내한다 |
 | hook 등록 | `.claude/settings.json` → `.claude/hooks/run-check.sh <검사>` → `.ai-agent-common/hooks/<검사>.sh` | `.codex/hooks.json` → `.codex/hooks/run-check.sh` 가 `.claude/settings.json` 에 등록된 검사(같은 `.ai-agent-common/hooks/<검사>.sh`)를 같은 순서로 실행한다. 처음 한 번 `/hooks` 에서 신뢰해야 동작한다 |
 
 - hook 을 추가·변경할 때는 `.ai-agent-common/hooks/` 의 검사 스크립트(에이전트 무관 약속은 [README](README.md) 의 "검사 스크립트 약속")와 `.claude/settings.json` 등록만 고친다(Codex 쪽은 어댑터가 같은 등록을 따라간다). 고친 뒤 `python3 .codex/hooks/run-check.test.py` 로 두 에이전트의 결과가 같은지 확인한다(어댑터를 고쳤으면 `--before HEAD` 를 붙여 전후도 비교). `.codex/hooks.json` 을 바꿨으면 `python3 .codex/hooks/trust-check.py` 로 Codex 훅 신뢰를 확인한다(`modified` 면 Codex 에서 `/hooks` 로 다시 신뢰).
-- skill·wiki 를 추가할 때는 `.ai-agent-common/skills/<이름>/`·`.ai-agent-common/wiki/` 에만 만든다(에이전트 폴더는 폴더째 링크라 따로 할 일이 없다).
+- skill·wiki 를 추가할 때는 `.ai-agent-common/skills/<이름>/`·`.ai-agent-common/wiki/` 에만 만들고, Claude 용으로 `.claude/skills/<이름>` 링크(`../../.ai-agent-common/skills/<이름>`)를 하나 건다(Codex `.agents/skills` 는 폴더째 링크라 따로 할 일이 없다). `.claude/skills/` 의 실제 폴더는 Claude 전용 mod(`joy-progress`)다.
 - 하위 에이전트·worker 는 지금 세션의 에이전트를 따른다(Codex 세션이면 codex, Claude 세션이면 claude). joy-bot 정기 자동화는 wiki 에 적힌 에이전트 그대로 둔다.
 
 ## 참고

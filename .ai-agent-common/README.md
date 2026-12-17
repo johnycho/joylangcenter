@@ -50,7 +50,8 @@ AGENTS.md                          링크  → .ai-agent-common/RULES.md (Codex 
 |---|---|---|---|
 | `CLAUDE.md` | 링크 | `.ai-agent-common/RULES.md` | Claude Code |
 | `AGENTS.md` | 링크 | `.ai-agent-common/RULES.md` | Codex |
-| `.claude/skills` | 링크 | `.ai-agent-common/skills` | Claude Code |
+| `.claude/skills/<이름>` | 링크 | `.ai-agent-common/skills/<이름>` (스킬마다 하나) | Claude Code |
+| `.claude/skills/joy-progress` | 폴더 | Claude 전용 mod(입력창 위 joy-bot 자동화 상태·승인 대기·git 계정 표시). 사용법은 그 폴더 README | Claude Code |
 | `.agents/skills` | 링크 | `.ai-agent-common/skills` | Codex |
 | `.claude/settings.json` | 설정 안 경로 | `.claude/hooks/run-check.sh <검사>` | Claude Code |
 | `.claude/hooks/run-check.sh` | 실행 | `.ai-agent-common/hooks/<검사>.sh` | Claude Code |
@@ -69,7 +70,7 @@ AGENTS.md                          링크  → .ai-agent-common/RULES.md (Codex 
 | Codex 에서 확인 창이 필요한 명령 | `.codex/rules/*.rules` 의 `prompt` 규칙(지금은 없음, 필요하면 만든다) |
 | 새 skill | `.ai-agent-common/skills/<이름>/SKILL.md`. 머리말 `name`·`description` 필수. 본문 경로는 레포 루트 기준(`.claude/skills`·`.agents/skills` 링크로 읽혀 `../../` 상대 경로가 깨진다) |
 | 새 wiki | `.ai-agent-common/wiki/` 에 만들고 이 README 와 `RULES.md` 색인에 한 줄 추가 |
-| 링크(`CLAUDE.md`·`AGENTS.md`·`.claude/skills`·`.agents/skills`) | 고치지 않는다 |
+| 링크(`CLAUDE.md`·`AGENTS.md`·`.claude/skills/<이름>`·`.agents/skills`) | 고치지 않는다. 새 skill 을 만들면 `.claude/skills/<이름>` 링크(`../../.ai-agent-common/skills/<이름>`)를 하나 건다 |
 
 ### 사용자 범위 설정(레포 밖)
 - Codex 프로젝트 신뢰: `~/.codex/config.toml` 의 `[projects."<레포 경로>"]`. 신뢰해야 레포의 `.codex/` 설정을 읽는다.

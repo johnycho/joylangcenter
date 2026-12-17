@@ -7,7 +7,9 @@ Claude Code·Codex 작업 규칙은 에이전트와 무관한 원본을 `.ai-age
 |---|---|---|
 | `.ai-agent-common/` | 원본 | `RULES.md`(규칙 색인) · `wiki/` · `skills/` · `hooks/`(검사 본문, 정규화 입력 → 결과 코드) |
 | `CLAUDE.md` · `AGENTS.md` | 링크 | → `.ai-agent-common/RULES.md` |
-| `.claude/skills` · `.agents/skills` | 링크 | → `.ai-agent-common/skills` (Claude Code `/<이름>`, Codex `$<이름>`) |
+| `.claude/skills/<이름>` | 링크 | → `.ai-agent-common/skills/<이름>` (Claude Code `/<이름>`, 스킬마다 하나) |
+| `.claude/skills/joy-progress` | 폴더 | Claude 전용 mod (joy-bot 자동화 상태 표시) |
+| `.agents/skills` | 링크 | → `.ai-agent-common/skills` (Codex `$<이름>`) |
 | `.claude/settings.json` | 등록 | Claude Code 훅 목록 → `.claude/hooks/run-check.sh <검사>` |
 | `.claude/hooks/run-check.sh` | Claude 전용 | Claude 훅 입출력 ↔ 정규화 입력·결과 코드 변환 후 `.ai-agent-common/hooks/<검사>.sh` 실행 |
 | `.codex/hooks.json` | 등록 | Codex 훅(이벤트마다 하나) → `.codex/hooks/run-check.sh` |

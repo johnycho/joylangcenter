@@ -1,0 +1,249 @@
+// joy-progress: joylangcenter 세션 입력창 위에 joy-bot 자동화 상태를 보여 준다.
+//   - 자동화별 마지막 실행·결과·다음 실행, state/<이름>-failed 실패 표시(사람이 지워야 다음 실행)
+//   - 미커밋 변경 경고(새 글 반영 worker 가 시작 확인에서 실패한다), gh 계정(커밋·푸시는 johnycho)
+//   - 선택지 질문·계획 승인·명령 확인 창이 떠 있는 동안 대기 줄과 운영체제 알림
+// Orca·상태 파일·git 은 읽기만 한다.
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
+
+import type { AutomationRow, JoyState } from '../types'
+import { EMPTY, Table } from './table'
+import type { Cell, Col, Part } from './table'
+
+type Dollar = EngineInterface
+
+const REFRESH_MS = 60_000
+const FRAME_MS = 120
+const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+const APPROVAL = '승인 대기: '
+const ACCOUNT = 'johnycho'
+
+const joy = atom({ plugin: 'joy-progress', key: 'joy' } as const, null, { shape: 'joy-1' })
+const waiting = atom({ plugin: 'joy-progress', key: 'waiting' } as const, '')
+const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
+
+// ---------------------------------------------------------------- 읽기·해석 (순수 함수)
+
+/** Orca JSON 은 문자열 안에 제어 문자가 그대로 들어 있을 때가 있어, 공백으로 바꾼 뒤 읽는다. */
+export function parseLoose(text: string): unknown {
+  return JSON.parse(text.replace(/[\u0000-\u001f]/g, ' '))
+}
+
+/** 마지막 실행 상태를 표시용 칸으로 바꾼다. */
+export function statusCell(status: string, note: string, frame = 0): Part {
+  if (/^(completed|succeeded|success|done)$/.test(status)) return { text: '✅ 완료', color: 'success' }
+  if (status === 'skipped_precheck') return { text: `💤 건너뜀${note ? ` · ${note}` : ''}`, color: 'subtle' }
+  if (/run|dispatch|pending|queued|start/.test(status)) return { text: `${SPINNER[frame % SPINNER.length] ?? ''} 실행 중`, color: 'suggestion', bold: true }
+  if (/fail|error|timeout|cancel/.test(status)) return { text: `❌ 실패${note ? ` · ${note}` : ''}`, color: 'error', bold: true }
+  return status ? { text: status, color: 'subtle' } : EMPTY
+}
+
+/** 지난 시각을 "n분 전" 으로 적는다. */
+export function ago(ms: number | null, now: number): string {
+  if (!ms) return '—'
+  const m = Math.max(0, Math.round((now - ms) / 60_000))
+  if (m < 1) return '방금'
+  if (m < 60) return `${m}분 전`
+  const h = Math.round(m / 60)
+  return h < 48 ? `${h}시간 전` : `${Math.round(h / 24)}일 전`
+}
+
+const DAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+/** 다음 실행 시각을 "13:40" 이나 "월 09:00" 으로 적는다. */
+export function when(ms: number | null, now: number): string {
+  if (!ms) return '—'
+  const d = new Date(ms)
+  const hm = d.toTimeString().slice(0, 5)
+  return new Date(now).toDateString() === d.toDateString() ? hm : `${DAYS[d.getDay()]} ${hm}`
+}
+
+/** `gh auth status` 출력에서 활성 계정을 찾는다. */
+export function activeAccount(text: string): string {
+  let current = ''
+  for (const line of text.split('\n')) {
+    const m = line.match(/Logged in to github\.com account (\S+)/)
+    if (m) current = m[1] ?? ''
+    if (/Active account: true/.test(line) && current) return current
+  }
+  return ''
+}
+
+/** 확인 창이 묻는 호출을 짧게 적는다. */
+export function describeCall(tool: string, input: unknown): string {
+  const o = (input ?? {}) as Record<string, unknown>
+  if (tool === 'Bash' && typeof o.command === 'string') return o.command.replace(/\s+/g, ' ').slice(0, 80)
+  if (typeof o.file_path === 'string') return `${tool} ${o.file_path.split('/').slice(-2).join('/')}`
+  return tool.replace(/^mcp__/, '').replace(/__/g, ' ')
+}
+
+// ---------------------------------------------------------------- 조회
+
+let root = ''
+let botDir = ''
+
+async function run($: Dollar, argv: string[]): Promise<{ code: number; out: string }> {
+  const r = await $.process.run(argv, { cwd: root, timeoutMs: 30_000 })
+  return { code: r.exitCode, out: r.stdout || r.stderr }
+}
+
+async function refresh($: Dollar): Promise<void> {
+  const errors: string[] = []
+  const automations: AutomationRow[] = []
+  try {
+    const bot = parseLoose(await $.fs.read(`${botDir}/bot.json`)) as { id: string }
+    type A = { id: string; name: string; enabled: boolean; lastRunAt?: number | null; nextRunAt?: number | null; bot?: { botId?: string } }
+    const list = parseLoose((await run($, ['orca', 'automations', 'list', '--json'])).out) as { result?: { automations?: A[] } }
+    for (const a of (list.result?.automations ?? []).filter(x => x.bot?.botId === bot.id)) {
+      type R = { status?: string; error?: string | null; precheckResult?: { stdout?: string } | null }
+      let status = ''
+      let note = ''
+      try {
+        const runs = parseLoose((await run($, ['orca', 'automations', 'runs', '--id', a.id, '--limit', '1', '--json'])).out) as { result?: { runs?: R[] } | R[] }
+        const res = runs.result
+        const last = (Array.isArray(res) ? res : res?.runs ?? [])[0]
+        status = last?.status ?? ''
+        note = status === 'skipped_precheck' ? (last?.precheckResult?.stdout ?? '').trim().split('\n')[0] ?? '' : status.includes('fail') ? last?.error ?? '' : ''
+      } catch {
+        status = ''
+      }
+      automations.push({ name: a.name, enabled: a.enabled, lastRunAt: a.lastRunAt ?? null, nextRunAt: a.nextRunAt ?? null, status, note: note.slice(0, 60) })
+    }
+  } catch (err) {
+    errors.push(`자동화: ${String(err).slice(0, 80)}`)
+  }
+  let failed: string[] = []
+  try {
+    failed = (await $.fs.list(`${botDir}/state`)).map(x => (typeof x === 'string' ? x : (x as { name: string }).name)).filter(n => n.endsWith('-failed'))
+  } catch {
+    failed = []
+  }
+  const git = await run($, ['git', 'status', '--porcelain']).catch(() => ({ code: 1, out: '' }))
+  const gh = await $.process.run(['gh', 'auth', 'status'], { timeoutMs: 20_000 }).catch(() => ({ stdout: '', stderr: '' }))
+  const value: JoyState = {
+    automations,
+    failed,
+    dirty: git.out.split('\n').filter(l => l.trim()).length,
+    ghAccount: activeAccount(`${gh.stdout}\n${gh.stderr}`),
+    readAt: await $.clock.now(),
+    error: errors.join(' · '),
+  }
+  await update($, joy, () => value)
+}
+
+// ---------------------------------------------------------------- 등록
+
+const COLS: Col[] = [
+  { title: '자동화', width: 26, min: 12 },
+  { title: '마지막 실행', width: 11, min: 8, drop: 2 },
+  { title: '결과', width: 30, min: 10 },
+  { title: '다음 실행', width: 10, min: 8, drop: 1 },
+]
+
+export const register: Register = on => {
+  let isActive = false
+  let timers: Timer[] = []
+
+  on('session.start', async ($, e, next) => {
+    const result = await next(e)
+    const home = (await $.env.get('HOME')) ?? ''
+    root = `${home}/Documents/joylangcenter`
+    botDir = `${home}/.orca/bots/joy-bot`
+    isActive = e.cwd === root || e.cwd.startsWith(`${root}/`)
+    for (const t of timers) t.cancel()
+    timers = []
+    if (!isActive) return result
+    await update($, waiting, () => '')
+    void refresh($)
+    timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
+    timers.push(
+      $.clock.every(FRAME_MS, async () => {
+        const s = await read($, joy)
+        const moving = (await read($, waiting)) !== '' || (s?.automations ?? []).some(a => /run|dispatch|pending|queued|start/.test(a.status))
+        if (moving) await update($, tick, n => (n + 1) % 1000)
+      }),
+    )
+    return result
+  })
+
+  on('tool.call', async ($, e, next) => {
+    if (!isActive) return next(e)
+    if (e.tool === 'AskUserQuestion' || e.tool === 'ExitPlanMode') {
+      const what = e.tool === 'ExitPlanMode' ? '계획 승인 대기' : '선택 대기'
+      await update($, waiting, () => what)
+      void $.ui.notify(`⏸ ${what}: Claude 가 답을 기다립니다`)
+      try {
+        return await next(e)
+      } finally {
+        await update($, waiting, () => '')
+      }
+    }
+    let ran: Awaited<ReturnType<typeof next>>
+    try {
+      ran = await next(e)
+    } finally {
+      if ((await read($, waiting)).startsWith(APPROVAL)) await update($, waiting, () => '')
+    }
+    const command = e.tool === 'Bash' ? e.command : ''
+    if (e.tool === 'Edit' || e.tool === 'Write' || /git\s|gh\s+auth|orca\s+automations|-failed/.test(command)) void refresh($)
+    return ran
+  })
+
+  // 권한 판정이 '사람에게 묻기'면 확인 창이 뜬다: 무엇을 승인하려는지 대기 줄과 운영체제 알림으로 알린다
+  on('tool.check', async ($, e, next) => {
+    const r = await next(e)
+    if (isActive && r.decision === 'ask' && !e.op && e.tool !== 'AskUserQuestion' && e.tool !== 'ExitPlanMode') {
+      const what = `${APPROVAL}${describeCall(e.tool, e.input)}`
+      await update($, waiting, () => what)
+      void $.ui.notify(`⏸ ${what}`)
+    }
+    return r
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (!isActive || e.props.hasSurvey) return next(e)
+    const s = await read($, joy)
+    const wait = await read($, waiting)
+    const frame = await read($, tick)
+    if (!s && !wait) return next(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Text } = ui
+    const outer = Math.max(40, e.props.bodyColumns)
+    const now = s?.readAt ?? 0
+    const rows: Cell[][] = (s?.automations ?? []).map(a => [
+      { text: `${a.enabled ? '' : '⏸ '}${a.name}`, bold: true, color: a.enabled ? undefined : 'subtle' },
+      { text: ago(a.lastRunAt, now), color: 'subtle' },
+      statusCell(a.status, a.note, frame),
+      { text: when(a.nextRunAt, now), color: 'subtle' },
+    ])
+    const warnings: Part[] = []
+    for (const f of s?.failed ?? []) warnings.push({ text: `❗ ${f}: 실패 표시가 남아 있어 다음 실행을 건너뜁니다(원인을 확인한 뒤 파일을 지워야 다시 돕니다)`, color: 'error', bold: true })
+    if ((s?.dirty ?? 0) > 0) warnings.push({ text: `❗ 미커밋 변경 ${s?.dirty}개: 커밋·푸시 전까지 네이버 새 글 반영 worker 가 시작 확인에서 실패합니다`, color: 'warning', bold: true })
+    if (s && s.ghAccount && s.ghAccount !== ACCOUNT) warnings.push({ text: `⏳ gh 계정 ${s.ghAccount}: 커밋·푸시 전에 ${ACCOUNT} 로 전환이 필요합니다`, color: 'warning' })
+    if (s?.error) warnings.push({ text: `⚠️ 조회 실패 ${s.error}`, color: 'warning' })
+    const hasIssue = warnings.some(w => w.color === 'error' || w.color === 'warning')
+    return (
+      <Box flexDirection="column" gap={1}>
+        {wait && (
+          <Text color="warning" bold wrap="truncate-end">
+            {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
+          </Text>
+        )}
+        {s && (
+          <Box flexDirection="column" borderStyle="round" borderColor={hasIssue ? 'warning' : 'claude'} paddingX={1} width={outer}>
+            <Box flexDirection="row" justifyContent="space-between">
+              <Text bold>{`🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`}</Text>
+              <Text color="subtle">{`🕒 ${new Date(s.readAt).toTimeString().slice(0, 5)}`}</Text>
+            </Box>
+            {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} />}
+            {warnings.map(w => (
+              <Text key={w.text} color={w.color} bold={w.bold} wrap="truncate-end">
+                {w.text}
+              </Text>
+            ))}
+          </Box>
+        )}
+      </Box>
+    )
+  })
+}

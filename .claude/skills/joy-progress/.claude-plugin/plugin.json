@@ -1,0 +1,6 @@
+{
+  "name": "joy-progress",
+  "version": "0.1.0",
+  "description": "joylangcenter 입력창 위에 joy-bot 자동화 상태(마지막 실행·결과·다음 실행·실패 표시)·미커밋 변경·git 계정과 승인·선택 대기를 보여 준다",
+  "types": "./types/index.d.ts"
+}
