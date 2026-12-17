@@ -25,6 +25,7 @@
 | 지침 | `CLAUDE.md` | `AGENTS.md` (둘 다 `.ai-agent-common/RULES.md` 링크) |
 | skill 호출 | `/blog-post` (`.claude/skills/<이름>` — `.ai-agent-common/skills/<이름>` 링크) | `$blog-post` (`.agents/skills` — 같은 폴더로 가는 링크). 본문의 `/<이름>` 은 `$<이름>` 으로 읽는다 |
 | 사용자 확인·선택 | `AskUserQuestion` 선택지 창 | 번호 선택지를 텍스트로 제시하고 번호로 답받는다 (`1. <안> (추천)` `2. <안>` …) |
+| 승인 요청 카드(사용자가 화면에서 누름) | `bash ~/.claude/skills/joy-progress/bin/request-approval.sh --title "<무엇을>" [--detail "<내용>"]` → joylangcenter 범위 Claude 세션 입력창 위 🙋 카드 [승인]·[거절] + 운영체제 알림 → 누르면 요청한 세션에 결과 메시지가 온다 | 없음 — 번호 선택지 |
 | 명령 실행 확인 창 | 훅의 `ask` | `.codex/rules/*.rules` 의 `prompt` 규칙. 규칙이 알아보지 못하는 형태(묶은 명령 등)는 훅이 막고 단독 명령으로 다시 실행하라고 안내한다 |
 | hook 등록 | `.claude/settings.json` → `.claude/hooks/run-check.sh <검사>` → `.ai-agent-common/hooks/<검사>.sh` | `.codex/hooks.json` → `.codex/hooks/run-check.sh` 가 `.claude/settings.json` 에 등록된 검사(같은 `.ai-agent-common/hooks/<검사>.sh`)를 같은 순서로 실행한다. 처음 한 번 `/hooks` 에서 신뢰해야 동작한다 |
 

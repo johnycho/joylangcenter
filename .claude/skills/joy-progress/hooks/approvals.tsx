@@ -1,0 +1,108 @@
+// 승인 요청 카드: Claude 세션(coordinator·worker)이 bin/request-approval.sh --title … 로 남긴 결정 요청을
+// 같은 범위의 모든 세션 입력창 위에 [승인]·[거절] 카드로 보여 주고, 누르면 요청한 세션에 결과를 보낸다.
+// 요청 목록은 세션 사이에 함께 쓰는 파일(~/.local/state/claude-approvals/requests.jsonl)이다.
+import type { EngineInterface } from 'claude-code'
+
+import type { ApprovalRequest } from '../types'
+
+export type { ApprovalRequest }
+
+type Dollar = EngineInterface
+type Ui = ReturnType<EngineInterface['ui']['resolve']>
+
+const DAY = 86_400
+
+export function requestsFile(home: string): string {
+  return `${home}/.local/state/claude-approvals/requests.jsonl`
+}
+
+/** 요청 목록(한 줄에 하나)을 읽는다. 하루 지난 요청과 깨진 줄은 버린다. */
+export function parseRequests(text: string, nowSec: number): ApprovalRequest[] {
+  const out: ApprovalRequest[] = []
+  for (const line of text.split('\n')) {
+    try {
+      const r = JSON.parse(line) as Partial<ApprovalRequest>
+      if (!r.id || !r.sessionId || !r.title) continue
+      if (r.at && nowSec - r.at > DAY) continue
+      if (out.some(x => x.id === r.id)) continue
+      out.push({ id: r.id, sessionId: r.sessionId, scope: r.scope ?? 'other', title: r.title, detail: r.detail ?? '', cwd: r.cwd ?? '', at: r.at ?? nowSec })
+    } catch {
+      // 깨진 줄은 건너뛴다
+    }
+  }
+  return out
+}
+
+export async function readRequests($: Dollar, home: string): Promise<ApprovalRequest[]> {
+  try {
+    return parseRequests(await $.fs.read(requestsFile(home)), Math.floor((await $.clock.now()) / 1000))
+  } catch {
+    return []
+  }
+}
+
+/** 요청을 목록에서 지운다(다른 세션의 카드도 다음 갱신에 사라진다). */
+async function removeRequest($: Dollar, home: string, id: string): Promise<void> {
+  const left = (await readRequests($, home)).filter(r => r.id !== id)
+  await $.fs.write(requestsFile(home), left.map(r => JSON.stringify(r)).join('\n') + (left.length ? '\n' : ''))
+}
+
+/**
+ * 요청한 세션(과 cc 세션: 오케스트레이션 coordinator 등)에 결과를 보낸다: 이 세션이면 프롬프트로, 다른 세션이면 메시지로.
+ * 결과 안내 글을 돌려준다.
+ */
+export async function decide($: Dollar, home: string, req: ApprovalRequest, ok: boolean, by: string, cc: string[] = []): Promise<string> {
+  const time = new Date(await $.clock.now()).toTimeString().slice(0, 5)
+  const text = ok
+    ? `✅ 승인(${time}, ${by}): ${req.title}. 사용자가 승인 카드에서 승인했으니 이어서 진행하세요.`
+    : `❌ 거절(${time}, ${by}): ${req.title}. 사용자가 승인 카드에서 거절했으니 진행하지 말고, 필요하면 무엇을 바꿀지 사용자에게 물으세요.`
+  await removeRequest($, home, req.id)
+  const me = await $.session.id()
+  const targets = [req.sessionId, ...cc.filter(id => id !== req.sessionId)]
+  const failed: string[] = []
+  for (const id of targets) {
+    const body = id === req.sessionId ? text : `${text} (요청: ${req.cwd.replace(/^.*\/(IdeaProjects|Documents)\//, '')} 세션 ${req.sessionId.slice(0, 8)})`
+    if (id === me) {
+      void $.prompt.submit({ text: body })
+      continue
+    }
+    const r = await $.session.send({ to: { sessionId: id }, text: body }).catch(() => ({ isDelivered: false as const, reason: '보내기 실패' }))
+    if (!r.isDelivered && id === req.sessionId) failed.push(id)
+  }
+  const head = `${ok ? '✅ 승인' : '❌ 거절'}: ${req.title}`
+  return failed.length > 0 ? `⚠️ ${req.title}: 요청한 세션에 알리지 못했습니다(세션이 닫혔을 수 있음)` : `${head} · 알림 ${targets.length}개 세션`
+}
+
+/** 요청마다 [승인]·[거절] 버튼이 있는 카드 */
+export function RequestCards({ ui, reqs, avail, msg, onDecide }: { ui: Ui; reqs: ApprovalRequest[]; avail: number; msg: string; onDecide: (req: ApprovalRequest, ok: boolean) => void }) {
+  const { Box, Text, Button } = ui
+  if (reqs.length === 0 && !msg) return null
+  return (
+    <Box flexDirection="column" gap={1} borderStyle="round" borderColor="warning" paddingX={1} width={avail}>
+      <Text bold color="warning">{`🙋 승인 요청 ${reqs.length}건`}</Text>
+      {reqs.slice(0, 3).map((r, i) => (
+        <Box key={r.id} flexDirection="column">
+          <Box flexDirection="row" justifyContent="space-between">
+            <Text bold wrap="truncate-end">{r.title}</Text>
+            <Box flexDirection="row" columnGap={1}>
+              <Button key={`ok-${r.id}`} label="승인" hotkey={i === 0 ? 'a' : undefined} onPress={() => onDecide(r, true)} />
+              <Button key={`no-${r.id}`} label="거절" hotkey={i === 0 ? 'n' : undefined} onPress={() => onDecide(r, false)} />
+            </Box>
+          </Box>
+          {r.detail && (
+            <Text color="subtle" wrap="wrap">
+              {r.detail}
+            </Text>
+          )}
+          <Text color="subtle" wrap="truncate-end">{`요청: ${r.cwd.replace(/^.*\/(IdeaProjects|Documents)\//, '')} · ${new Date(r.at * 1000).toTimeString().slice(0, 5)}`}</Text>
+        </Box>
+      ))}
+      {reqs.length > 3 && <Text color="subtle">{`… 외 ${reqs.length - 3}건`}</Text>}
+      {msg && (
+        <Text color={msg.startsWith('⚠️') ? 'warning' : msg.startsWith('❌') ? 'error' : 'success'} bold>
+          {msg}
+        </Text>
+      )}
+    </Box>
+  )
+}

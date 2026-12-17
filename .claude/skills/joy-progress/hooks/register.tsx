@@ -5,6 +5,8 @@
 // Orca·상태 파일·git 은 읽기만 한다.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
+import { RequestCards, decide, readRequests } from './approvals'
+import type { ApprovalRequest } from './approvals'
 
 import type { AutomationRow, JoyState } from '../types'
 import { EMPTY, Table } from './table'
@@ -21,6 +23,12 @@ const ACCOUNT = 'johnycho'
 const joy = atom({ plugin: 'joy-progress', key: 'joy' } as const, null, { shape: 'joy-1' })
 const waiting = atom({ plugin: 'joy-progress', key: 'waiting' } as const, '')
 const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
+// 승인 요청 카드(bin/request-approval.sh --title …): 같은 범위의 모든 세션에 [승인]·[거절] 카드를 띄우고 누르면 요청한 세션에 결과를 보낸다
+const requests = atom({ plugin: 'joy-progress', key: 'requests' } as const, [] as ApprovalRequest[], { shape: 'req-1' })
+const reqMsg = atom({ plugin: 'joy-progress', key: 'reqMsg' } as const, '')
+const REQ_SCOPE = 'joylangcenter'
+const REQ_POLL_MS = 5000
+let reqHome = ''
 
 // ---------------------------------------------------------------- 읽기·해석 (순수 함수)
 
@@ -150,6 +158,30 @@ async function showApproval($: EngineInterface, what: string): Promise<void> {
   void $.ui.notify(`⏸ ${what}`)
 }
 
+async function pollRequests($: EngineInterface): Promise<void> {
+  const list = (await readRequests($, reqHome)).filter(r => r.scope === REQ_SCOPE)
+  const before = await read($, requests)
+  if (list.map(r => r.id).join() !== before.map(r => r.id).join()) await update($, requests, () => list)
+  // 새 요청은 운영체제 알림으로 한 번 알린다(같은 mod 를 쓰는 세션끼리 $.store 로 겹치지 않게)
+  try {
+    const notified = ((await $.store.get('notifiedRequests')) as string[] | undefined) ?? []
+    const fresh = list.filter(r => !notified.includes(r.id))
+    if (fresh.length > 0) {
+      await $.store.set('notifiedRequests', [...notified, ...fresh.map(r => r.id)].slice(-200))
+      for (const r of fresh) void $.ui.notify(`🙋 승인 요청: ${r.title}`)
+    }
+  } catch {
+    // 저장소를 못 쓰면 알림만 건너뛴다
+  }
+}
+
+async function onDecide($: EngineInterface, req: ApprovalRequest, ok: boolean, by: string): Promise<void> {
+  const m = await decide($, reqHome, req, ok, by)
+  await update($, reqMsg, () => m)
+  await pollRequests($)
+  $.clock.after(15_000, () => void update($, reqMsg, () => ''))
+}
+
 export const register: Register = on => {
   let isActive = false
   let timers: Timer[] = []
@@ -163,6 +195,9 @@ export const register: Register = on => {
     for (const t of timers) t.cancel()
     timers = []
     if (!isActive) return result
+    reqHome = (await $.env.get('HOME')) ?? ''
+    void pollRequests($)
+    timers.push($.clock.every(REQ_POLL_MS, () => void pollRequests($)))
     await update($, waiting, () => '')
     void refresh($)
     timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
@@ -237,10 +272,12 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (!isActive || e.props.hasSurvey) return next(e)
+    const reqs = await read($, requests)
+    const rmsg = await read($, reqMsg)
     const s = await read($, joy)
     const wait = await read($, waiting)
     const frame = await read($, tick)
-    if (!s && !wait) return next(e)
+    if (!s && !wait && reqs.length === 0 && !rmsg) return next(e)
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
     const outer = Math.max(40, e.props.bodyColumns)
@@ -259,6 +296,7 @@ export const register: Register = on => {
     const hasIssue = warnings.some(w => w.color === 'error' || w.color === 'warning')
     return (
       <Box flexDirection="column" gap={1} marginTop={1}>
+        <RequestCards ui={ui} reqs={reqs} avail={Math.max(40, e.props.bodyColumns)} msg={rmsg} onDecide={(r, ok) => void onDecide($, r, ok, 'joylangcenter')} />
         {wait && (
           <Text color="warning" bold wrap="truncate-end">
             {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
