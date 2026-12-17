@@ -117,3 +117,46 @@ test('Claude 본문의 커밋 메시지 코드 블록을 본문 아래 카드로
     await ui.unmount()
   }
 })
+
+test('ReportFindings 코드 리뷰 카드와, 리뷰 형식 하위 에이전트 결과도 펼친 카드', async ($, on) => {
+  mocks(on)
+  let id = ''
+  on('tool.call', (_, e) => {
+    id = e.tool_use_id
+    const text = '## Critical\n- 없음\n## Recommended\n- a.ts:1 — 이름\n## Nit\n- 주석'
+    return { result: { status: 'completed', agentId: 'a', content: [{ type: 'text', text }] }, text }
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Agent', description: '리뷰', prompt: '리뷰', subagent_type: 'code-reviewer' })
+  const row = (tid: string, tool: string, input: unknown) => ({ plugin: PLUGIN, component: 'ToolUse', surface: 'terminal', props: { tool_use_id: tid, tool, input, isRunning: false, isErrored: false, isInterrupted: false } }) as const
+  const a = await $.ui.mount(row(id, 'Agent', {}))
+  expect(await a.find({ type: 'Text', text: '🤖 하위 에이전트 결과' })).toBeDefined()
+  expect(await a.find({ type: 'Text', text: '주석' })).toBeDefined()
+  await a.unmount()
+  const f = await $.ui.mount(row('t-f', 'ReportFindings', { findings: [{ file: 'b.ts', line: 2, severity: 'nit', summary: '요약', failure_scenario: '시나리오' }] }))
+  expect(await f.find({ type: 'Text', text: '🔎 코드 리뷰 · 1건' })).toBeDefined()
+  expect(await f.find({ type: 'Text', text: '실패 시나리오  시나리오' })).toBeDefined()
+  await f.unmount()
+})
+
+test('트렌드 호 issue.json Write 와 trend-notify --dry-run 미리보기 카드', async ($, on) => {
+  mocks(on)
+  const ids: string[] = []
+  on('tool.call', (_, e) => {
+    ids.push(e.tool_use_id)
+    return { result: { type: 'create', filePath: '', content: '', structuredPatch: [], originalFile: null } }
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const issue = { topic: '조기 개입', area: '언어발달', why: '왜', summary: ['a', 'b', 'c'], evidence: [{ title: '논문', url: 'https://x.io', finding: '효과 있음' }], clinical: ['c1'], caution: ['w1'], questions: ['q1'] }
+  await $.tool.call({ tool: 'Write', file_path: '/tmp/issue.json', content: JSON.stringify(issue) })
+  const w = await $.ui.mount({ plugin: PLUGIN, component: 'ToolUse', surface: 'terminal', props: { tool_use_id: ids[0] ?? '', tool: 'Write', input: {}, isRunning: false, isErrored: false, isInterrupted: false } })
+  expect(await w.find({ type: 'Text', text: '📰 트렌드 호 초안 · issue.json' })).toBeDefined()
+  expect(await w.find({ type: 'Text', text: '조기 개입' })).toBeDefined()
+  expect(await w.find({ type: 'Text', text: '3줄 요약' })).toBeDefined()
+  await w.unmount()
+  const blocks = JSON.stringify({ text: 't', blocks: [{ type: 'header', text: { type: 'plain_text', text: '📰 JOY 매거진 · Vol.3' } }, { type: 'section', text: { type: 'mrkdwn', text: '*✨ 조기 개입*' } }] })
+  const d = await $.ui.mount({ plugin: PLUGIN, component: 'ToolUse', surface: 'terminal', props: { tool_use_id: 't-d', tool: 'Bash', input: { command: 'python3 tools/joy-bot/trend-notify.py --dry-run < issue.json' }, isRunning: false, isErrored: false, isInterrupted: false, output: { stdout: blocks, stderr: '' } } })
+  expect(await d.find({ type: 'Text', text: '💬 메시지 초안 미리보기' })).toBeDefined()
+  expect(await d.find({ type: 'Text', text: '📰 JOY 매거진 · Vol.3' })).toBeDefined()
+  await d.unmount()
+})

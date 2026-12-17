@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { parseAnswerDrafts } from '../hooks/drafts'
 import { isLedgerHeader, parseLedgerTable, parsePendingFeedback, parseRuleSyncCheck, ruleSyncCommandOf } from '../hooks/rulesync'
 
-// 두 원장 스크립트(블로그 rule-sync, 매거진 magazine-rule-sync)의 실제 출력 형식
+// 두 원장 스크립트(=== F… 머리 형식, [M…] 머리 형식)의 실제 출력 형식
 const BLOG_TABLE = ['미처리 1건: F0167 (먼저 resolve)', '| id | 메시지 | 처리 | 근거 |', '|---|---|---|---|', "| F0165 | 표가 잘려 \\| 안 보임 | 피드백아님 | 확인 질문<br>시험: 문장 → [x] |"].join('\n')
 const MAG_TABLE = ['| id | 메시지 | 처리 | 근거 |', '|---|---|---|---|', "| M0006 | 자동화에서 매거진 파일을 커밋안하지않나 | 작업방식 | .claude/skills/magazine-rule-sync/feedback.py ∋ '매거진 규칙·자동화 파일' |", '', '1건(작업 명령·알림 자동 처리 제외)'].join('\n')
 
@@ -16,8 +16,8 @@ test('대응표: 두 스크립트 형식을 같은 행으로 읽는다', async (
 })
 
 test('미처리 피드백: 두 머리 줄 형식', async () => {
-  const blog = '=== F0159 (2026-12-17T13:02:15)\n여러 줄\n내용\n\n=== F0160 (2026-12-17T13:30:13)\n둘째\n\n미처리 2건. 각각 feedback.py resolve <id> <처리> ... 로 처리 결과를 붙인다.'
-  expect(parsePendingFeedback(blog)).toEqual([
+  const fHead = '=== F0159 (2026-12-17T13:02:15)\n여러 줄\n내용\n\n=== F0160 (2026-12-17T13:30:13)\n둘째\n\n미처리 2건. 각각 feedback.py resolve <id> <처리> ... 로 처리 결과를 붙인다.'
+  expect(parsePendingFeedback(fHead)).toEqual([
     { id: 'F0159', ts: '2026-12-17T13:02:15', who: '', text: '여러 줄\n내용' },
     { id: 'F0160', ts: '2026-12-17T13:30:13', who: '', text: '둘째' },
   ])

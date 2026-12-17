@@ -1,14 +1,14 @@
 import { expect, test } from 'claude-code/testing'
 
-import { adfToMarkdown, addDraft, classifyDraft, commitMessageOf, draftDocPathsOf, isWorkPath, parseAnswerDrafts, storageToMarkdown } from '../hooks/drafts'
+import { adfToMarkdown, addDraft, bashDrafts, blockedReason, callNeedsCard, classifyDraft, commitMessageOf, draftDocPathsOf, inputDraft, isWorkPath, mcpDraft, parseAnswerDrafts, storageToMarkdown } from '../hooks/drafts'
 
 test('작업용 경로만 초안으로 본다', async () => {
   expect(isWorkPath('/private/tmp/claude-1/x/scratchpad/a.md')).toBe(true)
   expect(isWorkPath('/tmp/a.md')).toBe(true)
   expect(isWorkPath('/repo/specs/a.md')).toBe(true)
   expect(isWorkPath('/repo/README.md')).toBe(false)
-  expect(isWorkPath('/repo/blog/2026-a.mdx')).toBe(false)
-  expect(isWorkPath('/tmp/blog/x.mdx')).toBe(false)
+  expect(isWorkPath('/repo/posts/2026-a.mdx')).toBe(false)
+  expect(isWorkPath('/tmp/posts/x.mdx')).toBe(false)
 })
 
 test('경로·내용으로 초안 종류를 정한다', async () => {
@@ -98,4 +98,95 @@ test('Claude 본문의 커밋 메시지·초안 코드 블록을 찾는다', asy
   expect(found[1]).toMatchObject({ repo: 'rms-server', files: [{ path: 'a.java', isNew: false }], title: 'fix(api): 고친다' })
   expect(found[3]?.body).toBe('안녕하세요\n반영했습니다')
   expect(parseAnswerDrafts('```bash\ngit commit -m "feat: x"\n```')).toEqual([])
+})
+
+test('명령 속 초안: gh pr create·merge, Jira·Confluence 본문 파일, heredoc, dry-run 미리보기', async () => {
+  const files: Record<string, string> = {
+    '/tmp/pr-body.md': '## 작업 내용\n- a',
+    '/tmp/jira-sync/desc.json': JSON.stringify({ fields: { summary: '제목', description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '본문' }] }] } } }),
+    '/tmp/page.json': JSON.stringify({ title: '페이지', body: { storage: { value: '<h2>절</h2><p>문단</p>' } } }),
+  }
+  const read = async (p: string) => {
+    const v = files[p]
+    if (v === undefined) throw new Error('ENOENT')
+    return v
+  }
+  const pr = await bashDrafts('gh pr create --base develop --title "feat: [IBS-1] 무엇" --body-file /tmp/pr-body.md', '', read, '/h')
+  expect(pr[0]).toMatchObject({ kind: 'pr', label: 'PR 초안', title: 'feat: [IBS-1] 무엇', body: '## 작업 내용\n- a' })
+  const merge = await bashDrafts('gh pr merge 12 --squash --subject "feat: 무엇 (#12)" --body "- 첫째\\n- 둘째"', '', read, '/h')
+  expect(merge[0]).toMatchObject({ kind: 'commit', label: 'squash 커밋 메시지', title: 'feat: 무엇 (#12)', body: '- 첫째\n- 둘째' })
+  const jira = await bashDrafts('curl -sS -X PUT -H "Content-Type: application/json" -d @/tmp/jira-sync/desc.json "$J/rest/api/3/issue/IBS-1"', '', read, '/h')
+  expect(jira[0]).toMatchObject({ kind: 'jira', title: '제목', body: '본문' })
+  const conf = await bashDrafts('curl -X PUT --data-binary @/tmp/page.json https://x.atlassian.net/wiki/api/v2/pages/1', '', read, '/h')
+  expect(conf[0]).toMatchObject({ kind: 'confluence', title: '페이지', body: '## 절\n\n문단' })
+  const missing = await bashDrafts('jq -n --rawfile b /tmp/none.html \'{}\' | curl -d @- https://x.atlassian.net/wiki/rest/api/content/1', '', read, '/h')
+  expect(missing[0]?.body).toBe('파일을 읽지 못했습니다: /tmp/none.html')
+  const heredoc = await bashDrafts("cat > /tmp/x/specs/a.md <<'EOF'\n[목표] 무엇\n- 일\nEOF", '', read, '/h')
+  expect(heredoc[0]).toMatchObject({ kind: 'spec', label: '작업 지시서 · a.md' })
+  const adf = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'QA 결과' }] }] })
+  expect((await bashDrafts('python3 qa_comment.py spec.json --dry-run', adf, read, '/h'))[0]).toMatchObject({ label: 'Jira 댓글 초안 미리보기', body: 'QA 결과' })
+  const blocks = JSON.stringify({ text: 't', blocks: [{ type: 'header', text: { type: 'plain_text', text: '매거진' } }, { type: 'section', text: { type: 'mrkdwn', text: '*요약*\n<https://x.io|논문>' } }, { type: 'divider' }] })
+  expect((await bashDrafts('python3 notify.py --dry-run < issue.json', blocks, read, '/h'))[0]).toMatchObject({ kind: 'message', body: '## 매거진\n\n**요약**\n[논문](https://x.io)\n\n---' })
+  expect(await bashDrafts('ls -la', '', read, '/h')).toEqual([])
+})
+
+test('MCP 도구 인자 속 초안', async () => {
+  expect(mcpDraft('mcp__claude_ai_Atlassian__createJiraIssue', { summary: '[구현] 무엇', description: '## 목표\n- a' })).toMatchObject({ label: 'Jira 이슈 생성', title: '[구현] 무엇', body: '## 목표\n- a' })
+  expect(mcpDraft('mcp__claude_ai_Atlassian__addCommentToJiraIssue', { issueIdOrKey: 'IBS-1', commentBody: '확인했습니다' })).toMatchObject({ label: 'Jira 댓글', repo: 'IBS-1', body: '확인했습니다' })
+  expect(mcpDraft('mcp__claude_ai_Atlassian__updateConfluencePage', { title: 'p', body: '<h2>a</h2><p>b</p>' })?.body).toBe('## a\n\nb')
+  expect(mcpDraft('mcp__claude_ai_Slack__slack_send_message_draft', { channel_id: 'C1', message: '회신 문안' })).toMatchObject({ label: 'Slack 초안', repo: 'C1', body: '회신 문안' })
+  expect(mcpDraft('mcp__x__other', {})).toBe(null)
+})
+
+test('본문 속 변경안·갱신안·Jira 갱신안·코드 블록 없는 PR 본문·한 줄 회신 문안', async () => {
+  const text = [
+    '변경안입니다.',
+    '| 위치 | 전 | 후 | 사유 |',
+    '|---|---|---|---|',
+    '| a.mdx:3 | 핵심은 | 요점은 | 과장 |',
+    '',
+    '규칙 갱신안:',
+    '- 단어 추가: 핵심',
+    '  - 예외: 코드',
+    '',
+    'Jira 갱신안:',
+    '| 항목 | 지금 | 바꿀 내용 |',
+    '|---|---|---|',
+    '| 제목 | A | B |',
+    '최종 본문 요약 한 줄',
+    '',
+    'PR 본문 초안 `feat: [IBS-1] 무엇`',
+    '',
+    '## 작업 내용',
+    '- a',
+    '## 테스트',
+    '- b',
+    '',
+    '---',
+    '',
+    'Slack 회신 문구:',
+    '> 삭제했습니다.',
+  ].join('\n')
+  const found = parseAnswerDrafts(text)
+  expect(found.map(d => d.label)).toEqual(['변경안', '갱신안', 'Jira 갱신안', 'PR 본문 초안', '메시지 초안'])
+  expect(found[0]?.changes).toEqual([{ where: 'a.mdx:3', before: '핵심은', after: '요점은', note: '과장' }])
+  expect(found[1]?.body).toBe('- 단어 추가: 핵심\n  - 예외: 코드')
+  expect(found[2]?.body).toContain('최종 본문 요약 한 줄')
+  expect(found[3]).toMatchObject({ title: 'feat: [IBS-1] 무엇', body: '## 작업 내용\n- a\n## 테스트\n- b' })
+  expect(found[4]?.body).toBe('삭제했습니다.')
+})
+
+test('보낸 메시지·막힌 사유·접힌 묶음을 펼칠지', async () => {
+  expect(inputDraft('SendMessage', { to: 'worker-1', summary: '리뷰 지시', message: '## 할 일\n- 리뷰' })).toMatchObject({ icon: '📤', label: '보낸 메시지', repo: 'worker-1', title: '리뷰 지시' })
+  expect(inputDraft('Read', {})).toBe(null)
+  const sent = await bashDrafts('orca orchestration send --to dispatch:ctx_1 --subject "리뷰 반영" --body "1. 이름 바꾸기"', '', async () => '', '/h')
+  expect(sent[0]).toMatchObject({ label: '보낸 지시', repo: 'dispatch:ctx_1', title: '리뷰 반영', body: '1. 이름 바꾸기' })
+  expect(blockedReason(true, 'PreToolUse:Bash hook error: 차단 — main push 금지')).toContain('main push 금지')
+  expect(blockedReason(true, 'exit 1: not found')).toBe('')
+  expect(blockedReason(false, '차단')).toBe('')
+  expect(callNeedsCard('Bash', { command: 'orca orchestration check' })).toBe(true)
+  expect(callNeedsCard('Bash', { command: 'ls' })).toBe(false)
+  expect(callNeedsCard('Read', { file_path: '/tmp/x/pr-IBS-1.md' })).toBe(true)
+  expect(callNeedsCard('Read', { file_path: '/repo/src/a.ts' })).toBe(false)
+  expect(callNeedsCard('Bash', { command: 'python3 x.py' }, /x\.py/)).toBe(true)
 })

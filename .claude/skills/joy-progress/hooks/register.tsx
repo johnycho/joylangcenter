@@ -13,9 +13,9 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { AgentResult, AutomationRow, JoyState, SpawnedAgent } from '../types'
 import { printedSections, runBoard, sectionsOf } from './board'
 import type { BoardSpec } from './board'
-import { AnswerDraftCard, DraftCard, addDraft, draftsFromText, draftsFromToolCall, parseAnswerDrafts } from './drafts'
+import { AnswerDraftCard, BlockedCard, DraftCard, addDraft, bashDrafts, blockedReason, callNeedsCard, draftsFromText, draftsFromToolCall, inputDraft, parseAnswerDrafts } from './drafts'
 import type { DraftDoc } from './drafts'
-import { AgentResultCard, IncomingCard, isReviewFormat, parseAgentResult, parseIncoming } from './messages'
+import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFindings, parseIncoming } from './messages'
 import { BoardHeader, collapseHint } from './header'
 import { EMPTY, Table } from './table'
 import type { Cell, Col, Part, Ui } from './table'
@@ -41,7 +41,8 @@ const spawned = atom({ plugin: 'joy-progress', key: 'spawned' } as const, [] as 
 const docs = atom({ plugin: 'joy-progress', key: 'docs' } as const, [] as DraftDoc[], { shape: 'docs-1' })
 
 async function saveAgentResult($: EngineInterface, a: { toolUseId: string; type: string; description: string }, text: string): Promise<void> {
-  if (!text.trim() || isReviewFormat(text)) return
+  // 리뷰 형식(## Critical …)도 이 mod 에는 리뷰 카드가 따로 없으므로 결과 카드로 전부 펼친다
+  if (!text.trim()) return
   const one: AgentResult = { ...parseAgentResult(text), toolUseId: a.toolUseId, type: a.type || 'agent', description: a.description, at: await $.clock.now() }
   await update($, agentResults, list => [...list.filter(o => o.toolUseId !== a.toolUseId), one].slice(-20))
 }
@@ -247,6 +248,41 @@ async function isActiveSession($: EngineInterface): Promise<boolean> {
   return inside(await $.session.cwd(), `${(await $.env.get('HOME')) ?? ''}/Documents/joylangcenter`)
 }
 
+/** slp-trend 호 원고(issue.json: topic·area·why·summary·evidence·clinical·caution·questions)를 마크다운으로. 아니면 null. */
+export function trendIssueMarkdown(text: string): { title: string; body: string } | null {
+  type Paper = { title?: string; url?: string; authors?: string; journal?: string; year?: string | number; design?: string; participants?: string; finding?: string }
+  let o: { topic?: string; area?: string; why?: string; summary?: string[]; evidence?: Paper[]; clinical?: string[]; caution?: string[]; questions?: string[] }
+  try {
+    o = JSON.parse(text) as typeof o
+  } catch {
+    return null
+  }
+  if (!o.topic || !Array.isArray(o.evidence)) return null
+  const list = (xs?: string[]) => (xs ?? []).map(x => `- ${x}`)
+  const body = [
+    `🏷 ${o.area ?? ''}`,
+    '',
+    o.why ?? '',
+    '',
+    '## 3줄 요약',
+    ...list(o.summary),
+    '',
+    '## 근거',
+    ...o.evidence.map((p, i) => [`${i + 1}. ${p.url ? `[${p.title ?? ''}](${p.url})` : p.title ?? ''}`, `   ${[p.authors, p.journal, p.year].filter(Boolean).join(' · ')}`, ...(p.design || p.participants ? [`   ${[p.design, p.participants].filter(Boolean).join(' · ')}`] : []), `   → ${p.finding ?? ''}`].join('\n')),
+    '',
+    '## 임상 적용 포인트',
+    ...list(o.clinical),
+    '',
+    '## 읽을 때 주의할 점',
+    ...list(o.caution),
+    '',
+    '## 케이스 스터디 토론',
+    ...(o.questions ?? []).map((q, i) => `${i + 1}. ${q}`),
+  ].join('\n')
+  return { title: o.topic, body }
+}
+
+
 /** 이 세션이 이 mod 가 동작할 세션인지(session.start 가 정한다) */
 let isActive = false
 let recovered = false
@@ -323,11 +359,17 @@ export const register: Register = on => {
       const status = (ran.result as { status?: string } | undefined)?.status
       if (status === undefined || status === 'completed') await saveAgentResult($, { toolUseId: e.tool_use_id, type: e.subagent_type ?? 'agent', description: e.description }, ran.text ?? '')
     }
-    if (ran.deny === undefined && !ran.isError && (e.tool === 'Write' || e.tool === 'Read' || e.tool === 'Bash')) {
+    if (ran.deny === undefined && !ran.isError && (e.tool === 'Write' || e.tool === 'Read' || e.tool === 'Edit' || e.tool === 'Bash')) {
       const readText = e.tool === 'Read' ? (ran.result as { file?: { content?: unknown } } | undefined)?.file?.content : undefined
       const found = await draftsFromToolCall({ ...(e as unknown as Record<string, unknown>), tool: e.tool, readText: typeof readText === 'string' ? readText : undefined }, p => $.fs.read(p), (await $.env.get('HOME')) ?? '')
       for (const d of found) {
         const one: DraftDoc = { ...d, toolUseId: e.tool_use_id, at: await $.clock.now() }
+        await update($, docs, list => addDraft(list, one))
+      }
+      const text = e.tool === 'Write' ? e.content : typeof readText === 'string' ? readText : ''
+      const issue = (e.tool === 'Write' || e.tool === 'Read') && /\.json$/i.test(e.file_path) ? trendIssueMarkdown(text) : null
+      if (issue && (e.tool === 'Write' || e.tool === 'Read')) {
+        const one: DraftDoc = { kind: 'markdown', icon: '📰', label: '트렌드 호 초안', path: e.file_path, file: e.file_path.split('/').pop() ?? e.file_path, title: issue.title, body: issue.body, toolUseId: e.tool_use_id, at: await $.clock.now() }
         await update($, docs, list => addDraft(list, one))
       }
     }
@@ -402,11 +444,24 @@ export const register: Register = on => {
 
   // 리뷰 형식이 아닌 하위 에이전트 결과와 초안을 그 실행 기록 아래 카드로 보여 준다
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
-    if (!/^(Agent|Write|Read|Bash)$/.test(e.props.tool) || e.props.isRunning || !(await read($, active))) return next(e)
+    const isMcp = e.props.tool.startsWith('mcp__') || e.props.tool === 'SendMessage'
+    const blocked = blockedReason(e.props.isErrored, e.props.output)
+    if (!/^(Agent|Write|Read|Edit|MultiEdit|Bash|ReportFindings)$/.test(e.props.tool) && !isMcp && !blocked) return next(e)
+    // 실행 전(권한 확인 중)에도 보낼 글을 볼 수 있게 Bash·MCP 의 초안은 실행 중에도 그린다
+    if ((e.props.isRunning && !(e.props.tool === 'Bash' || isMcp)) || !(await read($, active))) return next(e)
     const id = e.props.tool_use_id
     const r = e.props.tool === 'Agent' ? (await read($, agentResults)).find(x => x.toolUseId === id) : undefined
     const ds = e.props.tool === 'Agent' ? [] : (await read($, docs)).filter(x => x.toolUseId === id)
-    if (!r && ds.length === 0) return next(e)
+    const command = (e.props.input as { command?: unknown } | undefined)?.command
+    const out = e.props.output as { stdout?: unknown } | string | undefined
+    const stdout = typeof out === 'string' ? out : typeof out?.stdout === 'string' ? out.stdout : ''
+    const findings = e.props.tool === 'ReportFindings' ? parseFindings(e.props.input) : null
+    const answers = isMcp
+      ? [inputDraft(e.props.tool, e.props.input)].filter(x => x !== null)
+      : typeof command === 'string' && e.props.tool === 'Bash'
+        ? await bashDrafts(command, e.props.isRunning ? '' : stdout, p => $.fs.read(p), (await $.env.get('HOME')) ?? '')
+        : []
+    if (!r && ds.length === 0 && answers.length === 0 && !findings && !blocked) return next(e)
     const ui = $.ui.resolve(e)
     const { Box } = ui
     const width = Math.max(40, (e.viewport?.columns ?? 100) - 4)
@@ -415,11 +470,23 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {row}
         {r && <AgentResultCard ui={ui} r={r} width={width} />}
+        {blocked && <BlockedCard ui={ui} reason={blocked} />}
+        {findings && <FindingsCard ui={ui} level={findings.level} findings={findings.findings} width={width} />}
+        {answers.map((d, i) => (
+          <AnswerDraftCard key={`answer-${String(i)}`} ui={ui} d={d} width={width} />
+        ))}
         {ds.map(d => (
           <DraftCard key={d.path || d.toolUseId} ui={ui} d={d} width={width} />
         ))}
       </Box>
     )
+  })
+
+  // 읽기·짧은 명령이 한 줄로 접히는 묶음 가운데 카드가 붙을 호출이 있으면 묶음을 펼친다
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    if (e.props.isExpanded || !(await read($, active))) return next(e)
+    if (!e.props.calls.some(c => callNeedsCard(c.tool, c.input, /issue\.json$/))) return next(e)
+    return next({ ...e, props: { ...e.props, isExpanded: true } })
   })
 
   // Claude 본문 코드 블록·인용의 커밋 메시지·초안을 본문 아래 카드로 덧붙인다(본문은 엔진 그림 그대로)

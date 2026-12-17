@@ -31,7 +31,7 @@ const BODY_CHARS = 400000
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const fileOf = (path: string) => path.split('/').pop() ?? path
 
-/** 작업용 경로(임시·scratchpad·specs)인지. 레포 문서·규칙·소스·블로그 원고는 카드로 그리지 않는다. */
+/** 작업용 경로(임시·scratchpad·specs)인지. 레포 문서·규칙·소스·글 원고(`*.mdx`)는 카드로 그리지 않는다. */
 export function isWorkPath(path: string): boolean {
   if (/\.mdx$/i.test(path)) return false
   return /^(\/private)?\/tmp\//.test(path) || /(^|\/)(tmp|scratchpad|specs|jira-sync)\//.test(path)
@@ -198,6 +198,7 @@ export function classifyDraft(path: string, text: string, force?: DraftKind): Om
     else if (/\.md$/i.test(path)) kind = 'markdown'
   }
   if (!kind) return null
+  if (force === 'confluence' && /<(h[1-6]|p|table|ul|ol)[\s>]/.test(body)) body = storageToMarkdown(body)
   let title = ''
   if (kind === 'commit') {
     const [first = '', ...rest] = body.replace(/^\s+/, '').split('\n')
@@ -259,6 +260,14 @@ export async function draftsFromToolCall(call: { tool: string; file_path?: unkno
   const path = typeof call.file_path === 'string' ? call.file_path : ''
   if (call.tool === 'Write' && path && typeof call.content === 'string') return [classifyDraft(path, call.content)].filter(isDoc)
   if (call.tool === 'Read' && path && typeof call.readText === 'string') return [classifyDraft(path, call.readText)].filter(isDoc)
+  // 초안 파일을 고치면 고친 뒤 내용으로 카드를 다시 만든다(같은 파일은 최신 것만 남는다)
+  if ((call.tool === 'Edit' || call.tool === 'MultiEdit') && path && isWorkPath(path)) {
+    try {
+      return [classifyDraft(path, await read(path))].filter(isDoc)
+    } catch {
+      return []
+    }
+  }
   if (call.tool === 'Bash' && typeof call.command === 'string') {
     const msg = commitMessageOf(call.command)
     if (msg?.file) return [await loadDraftDoc(read, home, msg.file, 'commit')].filter(isDoc)
@@ -279,7 +288,7 @@ const isDoc = <T,>(d: T | null): d is T => d !== null
 
 /** Claude 본문의 코드 블록·인용에서 찾은 초안 한 건. */
 export type AnswerDraft = {
-  kind: DraftKind | 'pr' | 'ledger'
+  kind: DraftKind | 'pr' | 'ledger' | 'change'
   icon: string
   label: string
   /** 앞 줄의 `*레포*` */
@@ -293,6 +302,47 @@ export type AnswerDraft = {
   trailers: string[]
   /** rule-sync 대응표 행(대응표일 때) */
   rows?: LedgerRow[]
+  /** 전 → 후 변경안(변경안일 때) */
+  changes?: ChangeRow[]
+}
+
+/** 변경안 한 건: 위치·전·후(·사유) */
+export type ChangeRow = { where: string; before: string; after: string; note: string }
+
+const MESSAGE_CONTEXT = /slack|슬랙|메일|mail|답장|회신|공지|메시지\s*(초안|문안)|문안/i
+const EMPTY_DRAFT: AnswerDraft = { kind: 'markdown', icon: '📝', label: '', repo: '', base: '', files: [], title: '', body: '', trailers: [] }
+
+const tableCells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map(c => c.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, '\n').trim())
+
+/** 머리 줄에 '전'·'후'(또는 before·after) 열이 있는 표인지 */
+export function isChangeHeader(line: string): boolean {
+  if (!/^\s*\|/.test(line)) return false
+  const cells = tableCells(line)
+  return cells.some(c => /^(전|before|현재|기존)$/i.test(c)) && cells.some(c => /^(후|after|변경|수정)$/i.test(c))
+}
+
+/** 변경안 표(위치·전·후·사유)를 읽는다. 열은 머리 줄 이름으로 찾는다. */
+export function parseChangeTable(text: string): ChangeRow[] {
+  const lines = text.split('\n')
+  const at = lines.findIndex(isChangeHeader)
+  if (at < 0) return []
+  const head = tableCells(lines[at] ?? '')
+  const col = (re: RegExp) => head.findIndex(c => re.test(c))
+  const ci = { before: col(/^(전|before|현재|기존)$/i), after: col(/^(후|after|변경|수정)$/i), note: col(/사유|이유|근거|비고|note/i), where: col(/위치|파일|글|줄|where|file/i) }
+  const rows: ChangeRow[] = []
+  for (const line of lines.slice(at + 1)) {
+    if (!/^\s*\|/.test(line)) break
+    if (/^\s*\|[\s:|-]+\|?\s*$/.test(line)) continue
+    const c = tableCells(line)
+    rows.push({ where: ci.where >= 0 ? c[ci.where] ?? '' : '', before: c[ci.before] ?? '', after: c[ci.after] ?? '', note: ci.note >= 0 ? c[ci.note] ?? '' : '' })
+  }
+  return rows
 }
 
 const COMMIT_TITLE = /^(feat|fix|refactor|docs|test|chore|adjust|modify|config|remove|rename|hotfix|style|perf|build|ci)(\([^)]*\))?!?:\s/i
@@ -322,7 +372,7 @@ function draftKindOf(context: string, lang: string, body: string): Pick<AnswerDr
   if (/PR\s*(본문|body|설명)|pull request/i.test(context)) return { kind: 'pr', icon: '📝', label: 'PR 본문 초안' }
   if (/jira|티켓\s*(본문|댓글)/i.test(context)) return { kind: 'jira', icon: '🎫', label: /댓글/.test(context) ? 'Jira 댓글 초안' : 'Jira 본문 초안' }
   if (/confluence|위키|컨플/i.test(context)) return { kind: 'confluence', icon: '📄', label: 'Confluence 초안' }
-  if (/slack|슬랙|메일|mail|답장|회신|공지|메시지\s*(초안|문안)|문안/i.test(context)) return { kind: 'message', icon: '💬', label: '메시지 초안' }
+  if (MESSAGE_CONTEXT.test(context)) return { kind: 'message', icon: '💬', label: '메시지 초안' }
   if ((body.match(/^##\s+\S/gm) ?? []).length >= 2) return { kind: 'markdown', icon: '📝', label: '초안' }
   return null
 }
@@ -347,6 +397,51 @@ export function parseAnswerDrafts(text: string): AnswerDraft[] {
     return ctx.join('\n')
   }
   for (let i = 0; i < lines.length; i++) {
+    // 전·후 열이 있는 표는 변경안 카드로(건마다 세로)
+    if (isChangeHeader(lines[i] ?? '')) {
+      const table: string[] = []
+      for (; i < lines.length && /^\s*\|/.test(lines[i] ?? ''); i++) table.push(lines[i] ?? '')
+      i--
+      const changes = parseChangeTable(table.join('\n'))
+      if (changes.length > 0) out.push({ ...EMPTY_DRAFT, kind: 'change', icon: '✏️', label: '변경안', changes })
+      continue
+    }
+    // 앞 줄이 Jira 갱신안·본문이면 그 표와 뒤 문단을 Jira 초안 카드로
+    if (/^\s*\|/.test(lines[i] ?? '') && !/^\s*\|/.test(lines[i - 1] ?? '') && /jira\s*(갱신안|본문|제목)|갱신안.*jira/i.test(contextBefore(i))) {
+      const block: string[] = []
+      for (; i < lines.length && /^\s*\|/.test(lines[i] ?? ''); i++) block.push(lines[i] ?? '')
+      for (; i < lines.length && (lines[i] ?? '').trim() && !/^\s*(```|#)/.test(lines[i] ?? ''); i++) block.push(lines[i] ?? '')
+      i--
+      out.push({ ...EMPTY_DRAFT, kind: 'jira', icon: '🎫', label: 'Jira 갱신안', body: block.join('\n') })
+      continue
+    }
+    // 코드 블록 없이 쓴 PR 본문: 'PR 본문'·'PR 초안' 줄 뒤에 ## 헤딩이 이어지면 다음 구분선(---)이나 끝까지
+    if (/PR\s*(본문|초안|body)/i.test(lines[i] ?? '') && !/^\s*```/.test(lines[i] ?? '')) {
+      let k = i + 1
+      while (k < lines.length && !(lines[k] ?? '').trim()) k++
+      if (/^#{2,3}\s+\S/.test(lines[k] ?? '')) {
+        const block: string[] = []
+        for (; k < lines.length && !/^\s*(---|\*\*\*)\s*$/.test(lines[k] ?? '') && !/^\s*```/.test(lines[k] ?? ''); k++) block.push(lines[k] ?? '')
+        if ((block.join('\n').match(/^#{2,3}\s+\S/gm) ?? []).length >= 2) {
+          const title = (lines[i] ?? '').match(/[`"“]([^`"”]+)[`"”]/)?.[1] ?? ''
+          out.push({ ...EMPTY_DRAFT, kind: 'pr', icon: '📝', label: 'PR 본문 초안', title, body: block.join('\n').trim() })
+          i = k - 1
+          continue
+        }
+      }
+    }
+    // '갱신안' 줄 뒤의 목록은 갱신안 카드로
+    if (/갱신안|변경안|수정안/.test(lines[i] ?? '') && !/^\s*[|>`]/.test(lines[i] ?? '')) {
+      let k = i + 1
+      while (k < lines.length && !(lines[k] ?? '').trim()) k++
+      if (/^\s*(?:[-*+]|\d+[.)])\s+\S/.test(lines[k] ?? '')) {
+        const block: string[] = []
+        for (; k < lines.length && ((lines[k] ?? '').trim() === '' ? /^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[k + 1] ?? '') : /^\s*((?:[-*+]|\d+[.)])\s+|\s{2,}\S)/.test(lines[k] ?? '')); k++) block.push(lines[k] ?? '')
+        out.push({ ...EMPTY_DRAFT, kind: 'markdown', icon: '📝', label: '갱신안', body: block.join('\n') })
+        i = k - 1
+        continue
+      }
+    }
     // 처리·근거 열이 있는 마크다운 표는 rule-sync 대응표 카드로
     if (isLedgerHeader(lines[i] ?? '')) {
       const table: string[] = []
@@ -366,7 +461,8 @@ export function parseAnswerDrafts(text: string): AnswerDraft[] {
     } else {
       for (; i < lines.length && /^\s*>\s?/.test(lines[i] ?? ''); i++) body.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
       i--
-      if (body.length < 2) continue
+      // 인용은 두 줄 이상이거나, 앞 줄이 문안(Slack·회신·메일 등)을 가리킬 때만
+      if (body.length < 2 && !MESSAGE_CONTEXT.test(contextBefore(start))) continue
     }
     const lang = open?.[1] ?? ''
     if (open && !DRAFT_LANG.test(lang)) continue
@@ -393,7 +489,7 @@ export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft;
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
-      <Text bold>{`${d.icon} ${[d.label, d.repo, d.rows ? `${d.rows.length}건` : ''].filter(Boolean).join(' · ')}`}</Text>
+      <Text bold>{`${d.icon} ${[d.label, d.repo, d.rows ? `${d.rows.length}건` : '', d.changes ? `${d.changes.length}건` : ''].filter(Boolean).join(' · ')}`}</Text>
       {d.base && (
         <Text color="subtle" wrap="wrap">
           {d.base}
@@ -411,11 +507,233 @@ export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft;
       )}
       {d.body.trim() ? <Markdown ui={ui} text={d.body} width={width - 4} /> : null}
       {d.rows && d.rows.length > 0 ? <LedgerRows ui={ui} rows={d.rows} width={width - 4} /> : null}
+      {d.changes && d.changes.length > 0 ? <ChangeRows ui={ui} rows={d.changes} /> : null}
       {d.trailers.map(t => (
         <Text key={t} color="inactive" wrap="wrap">
           {t}
         </Text>
       ))}
+    </Box>
+  )
+}
+
+/** 변경안을 건마다 세로로: 위치(·사유) 머리, 전·후 줄 */
+export function ChangeRows({ ui, rows }: { ui: Ui; rows: ChangeRow[] }) {
+  const { Box, Text } = ui
+  return (
+    <Box flexDirection="column" gap={1}>
+      {rows.map((r, i) => (
+        <Box key={String(i)} flexDirection="column">
+          {(r.where || r.note) && <Text bold color="claude" wrap="wrap">{[r.where, r.note].filter(Boolean).join(' · ')}</Text>}
+          <Text color="error" wrap="wrap">{`전  ${r.before}`}</Text>
+          <Text color="success" wrap="wrap">{`후  ${r.after}`}</Text>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+// ---------------------------------------------------------------- 명령·도구 인자 속 초안
+
+/** Slack 블록(JSON)을 마크다운으로 푼다: header·section·context·divider·fields. Slack 블록이 아니면 null. */
+export function slackBlocksToMarkdown(json: string): string | null {
+  let v: unknown
+  try {
+    v = JSON.parse(json)
+  } catch {
+    return null
+  }
+  const o = v as { blocks?: unknown; text?: unknown }
+  const blocks = Array.isArray(v) ? v : Array.isArray(o?.blocks) ? (o.blocks as unknown[]) : null
+  if (!blocks) return null
+  const mrkdwn = (t: string) =>
+    t
+      .replace(/<([^|>]+)\|([^>]+)>/g, '[$2]($1)')
+      .replace(/<(https?:[^>]+)>/g, '$1')
+      .replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1**$2**')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+  const out: string[] = []
+  for (const b of blocks as { type?: string; text?: { text?: string }; elements?: { text?: string }[]; fields?: { text?: string }[] }[]) {
+    if (b.type === 'header') out.push(`## ${b.text?.text ?? ''}`, '')
+    else if (b.type === 'section') {
+      if (b.text?.text) out.push(mrkdwn(b.text.text), '')
+      for (const f of b.fields ?? []) out.push(`- ${mrkdwn(f.text ?? '')}`)
+    } else if (b.type === 'context') out.push(`> ${(b.elements ?? []).map(e => mrkdwn(e.text ?? '')).join(' ')}`, '')
+    else if (b.type === 'divider') out.push('---', '')
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/** 명령줄에서 옵션 값 하나(따옴표 처리) */
+function optionOf(command: string, names: string[]): string | null {
+  for (const name of names) {
+    const m = command.match(new RegExp(`${name}(?:=|\\s+)(?:"((?:[^"\\\\]|\\\\.)*)"|'([^']*)'|(\\S+))`))
+    if (m) return (m[1] ?? m[2] ?? m[3] ?? '').replace(/\\"/g, '"').replace(/\\n/g, '\n')
+  }
+  return null
+}
+
+/** 본문 파일·JSON 을 Jira(ADF)·Confluence(storage)·Slack 블록·마크다운 가운데 맞는 것으로 풀어 카드 내용으로 */
+function bodyDraft(text: string, hint: string): Pick<AnswerDraft, 'kind' | 'icon' | 'label' | 'body' | 'title'> {
+  const adf = adfToMarkdown(text)
+  if (adf !== null) return { kind: 'jira', icon: '🎫', label: /comment|댓글/i.test(hint) ? 'Jira 댓글 초안' : 'Jira 본문 초안', body: adf, title: jsonTitle(text) }
+  const slack = slackBlocksToMarkdown(text)
+  if (slack !== null) return { kind: 'message', icon: '💬', label: '메시지 초안', body: slack, title: '' }
+  let storage = ''
+  try {
+    const o = JSON.parse(text) as { title?: string; body?: { storage?: { value?: string }; value?: string } }
+    storage = o.body?.storage?.value ?? o.body?.value ?? ''
+    if (storage) return { kind: 'confluence', icon: '📄', label: 'Confluence 초안', body: storageToMarkdown(storage), title: o.title ?? '' }
+  } catch {
+    storage = ''
+  }
+  if (/<(h[1-6]|p|table|ul|ac:[\w-]+)[\s>]/.test(text)) return { kind: 'confluence', icon: '📄', label: 'Confluence 초안', body: storageToMarkdown(text), title: '' }
+  return { kind: 'markdown', icon: '📝', label: '본문 초안', body: text, title: '' }
+}
+
+function jsonTitle(text: string): string {
+  try {
+    const o = JSON.parse(text) as { fields?: { summary?: string }; summary?: string; title?: string }
+    return o.fields?.summary ?? o.summary ?? o.title ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Bash 명령(과 출력)에서 사람이 확인할 초안을 찾는다.
+ *
+ * <ul>
+ *   <li>`gh pr create` 의 제목·본문(`--body-file` 파일 또는 `--body`)</li>
+ *   <li>`gh pr merge` 의 squash 제목·본문(`--subject`·`--body`)</li>
+ *   <li>Jira·Confluence REST 호출이 보내는 본문(`-d @파일`·`--data-binary @파일`·`--rawfile 이름 파일`·인라인 JSON)</li>
+ *   <li>heredoc 으로 작업용 경로에 쓴 초안 파일</li>
+ *   <li>`--dry-run` 출력이 Jira ADF·Slack 블록 JSON 이면 그 미리보기</li>
+ * </ul>
+ */
+export async function bashDrafts(command: string, stdout: string, read: Reader, home: string): Promise<AnswerDraft[]> {
+  const out: AnswerDraft[] = []
+  const full = (p: string) => (p.startsWith('~/') ? `${home}${p.slice(1)}` : p)
+  const tryRead = async (p: string) => {
+    try {
+      return await read(full(p))
+    } catch {
+      return null
+    }
+  }
+  if (/\bgh\s+pr\s+create\b/.test(command)) {
+    const title = optionOf(command, ['--title', '-t']) ?? ''
+    const file = optionOf(command, ['--body-file', '-F'])
+    const body = file ? await tryRead(file) : optionOf(command, ['--body', '-b'])
+    if (title || body !== null) out.push({ ...EMPTY_DRAFT, kind: 'pr', icon: '📝', label: 'PR 초안', base: file ?? '', title, body: body ?? (file ? `파일을 읽지 못했습니다: ${file}` : '') })
+  }
+  if (/\bgh\s+pr\s+merge\b/.test(command)) {
+    const title = optionOf(command, ['--subject', '-t']) ?? ''
+    const body = optionOf(command, ['--body', '-b']) ?? ''
+    if (title || body) out.push({ ...EMPTY_DRAFT, kind: 'commit', icon: '✍️', label: 'squash 커밋 메시지', title, body })
+  }
+  if (/atlassian\.net|\/rest\/api\/[23]\/|\/wiki\/(api|rest)\//.test(command) && !/\bgh\s/.test(command)) {
+    const files = [...command.matchAll(/(?:-d|--data(?:-binary|-raw)?)\s*['"]?@([^\s'"]+)/g), ...command.matchAll(/--rawfile\s+\w+\s+['"]?([^\s'"]+)/g)].map(m => m[1] ?? '')
+    // `@-`(표준 입력)는 파일이 아니므로 뺀다
+    for (const f of [...new Set(files)].filter(f => f && f !== '-')) {
+      const text = await tryRead(f)
+      out.push(text === null ? { ...EMPTY_DRAFT, label: '본문 초안', base: f, body: `파일을 읽지 못했습니다: ${f}` } : { ...EMPTY_DRAFT, base: f, ...bodyDraft(text, command) })
+    }
+    const inline = command.match(/(?:-d|--data(?:-raw)?)\s+'(\{[\s\S]*?\})'/)?.[1]
+    if (files.filter(f => f !== '-').length === 0 && inline && adfToMarkdown(inline) !== null) out.push({ ...EMPTY_DRAFT, ...bodyDraft(inline, command) })
+  }
+  const heredocs = [
+    ...[...command.matchAll(/(?:cat|tee)\s+>?\s*['"]?([^\s'"<>]+)['"]?\s*<<-?\s*['"]?(\w+)['"]?\n([\s\S]*?)\n\s*\2\b/g)].map(m => ({ path: m[1] ?? '', text: m[3] ?? '' })),
+    ...[...command.matchAll(/cat\s+<<-?\s*['"]?(\w+)['"]?\s*>\s*['"]?([^\s'"<>]+)['"]?\n([\s\S]*?)\n\s*\1\b/g)].map(m => ({ path: m[2] ?? '', text: m[3] ?? '' })),
+  ]
+  for (const h of heredocs) {
+    const doc = classifyDraft(h.path, h.text)
+    if (doc) out.push({ ...EMPTY_DRAFT, kind: doc.kind, icon: doc.icon, label: [doc.label, doc.file].filter(Boolean).join(' · '), title: doc.title, body: doc.body })
+  }
+  const orca = command.match(/\borca\s+orchestration\s+(send|reply|dispatch)\b/)
+  if (orca) {
+    const to = optionOf(command, ['--to', '--id', '--terminal']) ?? ''
+    const subject = optionOf(command, ['--subject']) ?? ''
+    const body = optionOf(command, ['--body', '--message']) ?? ''
+    if (subject || body) out.push({ ...EMPTY_DRAFT, kind: 'message', icon: '📤', label: orca[1] === 'reply' ? '보낸 답장' : '보낸 지시', repo: to, title: subject, body })
+  }
+  if (/--dry-run\b/.test(command) && stdout.trim().startsWith('{')) {
+    const d = bodyDraft(stdout.trim(), command)
+    if (d.kind === 'jira' || d.kind === 'message') out.push({ ...EMPTY_DRAFT, ...d, label: `${d.label} 미리보기` })
+  }
+  return out
+}
+
+/**
+ * MCP 도구 인자 속 초안: Jira 이슈 생성·수정·댓글, Confluence 페이지 생성·수정, Slack 메시지 보내기·초안·예약.
+ * 해당 도구가 아니면 null.
+ */
+export function mcpDraft(tool: string, input: unknown): AnswerDraft | null {
+  const a = (input ?? {}) as Record<string, unknown>
+  const str = (v: unknown): string => (typeof v === 'string' ? v : v && typeof v === 'object' ? adfToMarkdown(JSON.stringify(v)) ?? JSON.stringify(v, null, 1) : '')
+  const fields = (a.fields ?? {}) as Record<string, unknown>
+  if (/createJiraIssue|editJiraIssue/i.test(tool)) {
+    const title = str(a.summary ?? fields.summary)
+    const body = str(a.description ?? fields.description)
+    const key = str(a.issueIdOrKey ?? a.issueKey)
+    return { ...EMPTY_DRAFT, kind: 'jira', icon: '🎫', label: /create/i.test(tool) ? 'Jira 이슈 생성' : 'Jira 이슈 수정', repo: key, title, body }
+  }
+  if (/addCommentToJiraIssue/i.test(tool)) return { ...EMPTY_DRAFT, kind: 'jira', icon: '🎫', label: 'Jira 댓글', repo: str(a.issueIdOrKey), body: str(a.commentBody ?? a.body) }
+  if (/createConfluencePage|updateConfluencePage/i.test(tool)) {
+    const raw = str(a.body)
+    const body = /<(h[1-6]|p|table|ul|ac:[\w-]+)[\s>]/.test(raw) ? storageToMarkdown(raw) : raw
+    return { ...EMPTY_DRAFT, kind: 'confluence', icon: '📄', label: /create/i.test(tool) ? 'Confluence 페이지 생성' : 'Confluence 페이지 수정', title: str(a.title), body }
+  }
+  if (/slack_send_message|slack_schedule_message|send_message_draft/i.test(tool)) {
+    const label = /draft/i.test(tool) ? 'Slack 초안' : /schedule/i.test(tool) ? 'Slack 예약 메시지' : 'Slack 메시지'
+    const where = str(a.channel_id ?? a.channel ?? a.thread_ts)
+    return { ...EMPTY_DRAFT, kind: 'message', icon: '💬', label, repo: where, body: str(a.message ?? a.text) }
+  }
+  return null
+}
+
+/** 도구 인자 속 초안: MCP 도구(mcpDraft)와 다른 세션·에이전트에 보내는 SendMessage. 해당 없으면 null. */
+export function inputDraft(tool: string, input: unknown): AnswerDraft | null {
+  if (tool === 'SendMessage') {
+    const a = (input ?? {}) as { to?: unknown; message?: unknown; summary?: unknown }
+    const body = typeof a.message === 'string' ? a.message : a.message ? JSON.stringify(a.message, null, 1) : ''
+    return body ? { ...EMPTY_DRAFT, kind: 'message', icon: '📤', label: '보낸 메시지', repo: String(a.to ?? ''), title: typeof a.summary === 'string' ? a.summary : '', body } : null
+  }
+  return tool.startsWith('mcp__') ? mcpDraft(tool, input) : null
+}
+
+/** 훅·정책이 막아 실패한 도구 호출이면 그 사유 전문(카드로 펼친다). 아니면 빈 문자열. */
+export function blockedReason(isErrored: boolean, output: unknown): string {
+  if (!isErrored || typeof output !== 'string') return ''
+  return /hook|훅|차단|막(았|습니다|음)|blocked|denied by|PreToolUse/i.test(output) ? output.trim() : ''
+}
+
+/**
+ * 묶여 접히는 도구 호출(읽기·검색·짧은 명령 묶음) 가운데 카드가 붙을 호출이 있는지.
+ * 있으면 묶음을 펼쳐 각 호출의 실행 기록(과 카드)이 보이게 한다.
+ */
+export function callNeedsCard(tool: string, input: unknown, extra?: RegExp): boolean {
+  const a = (input ?? {}) as { command?: unknown; file_path?: unknown }
+  const command = typeof a.command === 'string' ? a.command : ''
+  const path = typeof a.file_path === 'string' ? a.file_path : ''
+  if (tool === 'Bash') return CARD_COMMAND.test(command) || Boolean(extra?.test(command))
+  if (/^(Read|Write|Edit|MultiEdit)$/.test(tool)) return (isWorkPath(path) && /\.(md|json|html?|txt)$/i.test(path)) || /(^|\/)pr-[^/]*\.md$/i.test(path) || Boolean(extra?.test(path))
+  return tool === 'ReportFindings' || tool === 'SendMessage' || tool.startsWith('mcp__')
+}
+
+const CARD_COMMAND = /\borca\s+orchestration\s+(check|inbox|worker-read|send|reply)\b|rule-sync\/feedback\.py|\bgh\s+pr\s+(create|merge)\b|atlassian\.net|\/rest\/api\/|<<-?\s*['"]?\w+|--dry-run|\bgit\b[^\n]*\bcommit\b|agent-run/
+
+/** 훅·정책이 막은 사유 전문 카드 */
+export function BlockedCard({ ui, reason }: { ui: Ui; reason: string }) {
+  const { Box, Text } = ui
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1} marginTop={1}>
+      <Text bold color="error">
+        ⛔ 막힌 사유
+      </Text>
+      <Text wrap="wrap">{reason}</Text>
     </Box>
   )
 }

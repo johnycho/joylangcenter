@@ -104,3 +104,60 @@ export function AgentResultCard({ ui, r, width = 80, ticketHref }: { ui: Ui; r: 
     </Box>
   )
 }
+
+// ---------------------------------------------------------------- 코드 리뷰(ReportFindings)
+
+export type Finding = { file: string; line?: number; summary: string; short_summary?: string; failure_scenario?: string; category?: string; severity?: string; verdict?: string; outcome?: string }
+
+/** ReportFindings 도구 입력을 읽는다. 해당 형식이 아니면 null. */
+export function parseFindings(input: unknown): { level: string; findings: Finding[] } | null {
+  const o = (input ?? {}) as { level?: unknown; findings?: unknown }
+  if (!Array.isArray(o.findings)) return null
+  const findings = (o.findings as Record<string, unknown>[]).map(f => ({
+    file: String(f.file ?? ''),
+    line: typeof f.line === 'number' ? f.line : undefined,
+    summary: String(f.summary ?? ''),
+    short_summary: typeof f.short_summary === 'string' ? f.short_summary : undefined,
+    failure_scenario: typeof f.failure_scenario === 'string' ? f.failure_scenario : undefined,
+    category: typeof f.category === 'string' ? f.category : undefined,
+    severity: typeof f.severity === 'string' ? f.severity : undefined,
+    verdict: typeof f.verdict === 'string' ? f.verdict : undefined,
+    outcome: typeof f.outcome === 'string' ? f.outcome : undefined,
+  }))
+  return { level: typeof o.level === 'string' ? o.level : '', findings }
+}
+
+const SEVERITY_NAME: Record<string, string> = { important: '중요', pre_existing: '기존', nit: 'Nit' }
+const OUTCOME_NAME: Record<string, string> = { fixed: '✅ 고침', skipped: '⏭️ 건너뜀', no_change_needed: '👌 변경 불필요' }
+
+/** 코드 리뷰 결과 카드: 심각도별 건수, 건마다 `파일:줄 · 심각도 · 판정` 머리와 요약·실패 시나리오 전문 */
+export function FindingsCard({ ui, level, findings, width = 80 }: { ui: Ui; level: string; findings: Finding[]; width?: number }) {
+  const { Box, Text } = ui
+  const count = (s: string) => findings.filter(f => (f.severity ?? 'important') === s).length
+  const important = count('important')
+  return (
+    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={important > 0 ? 'warning' : findings.length === 0 ? 'success' : 'claude'} paddingX={1} marginTop={1}>
+      <Box flexDirection="row" columnGap={2}>
+        <Text bold>{`🔎 코드 리뷰 · ${findings.length}건${level ? ` · ${level}` : ''}`}</Text>
+        {(['important', 'pre_existing', 'nit'] as const).map(s => (
+          <Text key={s} color={count(s) === 0 ? 'subtle' : s === 'important' ? 'warning' : 'subtle'} bold={s === 'important'}>{`${SEVERITY_NAME[s]} ${count(s)}`}</Text>
+        ))}
+      </Box>
+      {findings.length === 0 && <Text color="success">지적 없음</Text>}
+      {findings.map((f, i) => (
+        <Box key={String(i)} flexDirection="column">
+          <Text bold color="claude" wrap="wrap">
+            {[`${f.file}${f.line !== undefined ? `:${f.line}` : ''}`, f.severity ? SEVERITY_NAME[f.severity] ?? f.severity : '', f.verdict ?? '', f.category ?? '', f.outcome ? OUTCOME_NAME[f.outcome] ?? f.outcome : ''].filter(Boolean).join(' · ')}
+          </Text>
+          {f.short_summary && <Text bold wrap="wrap">{f.short_summary}</Text>}
+          <Markdown ui={ui} text={f.summary} width={width - 4} />
+          {f.failure_scenario && (
+            <Text color="subtle" wrap="wrap">
+              {`실패 시나리오  ${f.failure_scenario}`}
+            </Text>
+          )}
+        </Box>
+      ))}
+    </Box>
+  )
+}

@@ -217,6 +217,21 @@ export function Markdown({ ui, text, width = 80, maxLines = 2000, more = 0 }: { 
           const w = Math.max(plain(b.header[c] ?? '').length, ...b.rows.map(r => plain(r[c] ?? '').length))
           return { title: plain(b.header[c] ?? ''), width: Math.max(4, Math.min(40, w)), min: 4 }
         })
+        // 열을 다 넣기에 폭이 모자라면 칸이 잘리지 않게 행마다 세로로(첫 칸 굵게, 나머지는 '머리: 값')
+        const need = cols.reduce((a, c) => a + c.width, 0) + (n - 1) * 3
+        if (need > width)
+          return (
+            <Box key={key} flexDirection="column" gap={1}>
+              {b.rows.map((r, ri) => (
+                <Box key={String(ri)} flexDirection="column">
+                  <InlineText ui={ui} text={r[0] ?? ''} bold />
+                  {cols.slice(1).map((c, ci) => (
+                    <InlineText key={String(ci)} ui={ui} text={`${c.title}: ${r[ci + 1] ?? ''}`} color="subtle" />
+                  ))}
+                </Box>
+              ))}
+            </Box>
+          )
         return <Table key={key} ui={ui} cols={cols} avail={Math.max(20, width)} rows={b.rows.map(r => cols.map((_, c) => ({ text: plain(r[c] ?? '') })))} />
       })}
       {hidden > 0 && <Text color="inactive">{`… ${hidden}줄 더 (ctrl+o)`}</Text>}
