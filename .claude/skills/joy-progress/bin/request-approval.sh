@@ -9,6 +9,10 @@
 #         승인 → 종료코드 0, 거절 → 1, 9분 안에 결정이 없으면 → 3 (--wait-id <요청ID> 로 이어서 기다린다).
 #         셸 명령 제한 시간은 10분(600000ms)으로 준다.
 #       --wait 없이 쓰면 턴을 끝내도 되고, 결정되면 이 세션에 "✅ 승인"/"❌ 거절" 메시지가 온다.
+#   request-approval.sh --confirm <요청ID>|stamp
+#       이 탭에 Claude Code 확인 창을 띄워(mod 가 '사람에게 묻기'로 바꿈) Orca 상태를 확인 대기로 한다.
+#       허용 = 승인, 거부 = 거절(mod 가 기록). stamp 는 승인 도장(허용하면 mod 가 approve.sh 를 실행한다).
+#       셸 제한 시간 600000ms 로 실행한다.
 #   request-approval.sh --wait-id <요청ID>
 #       이미 남긴 요청의 결정을 이어서 기다린다.
 #   request-approval.sh [--wait]
@@ -65,19 +69,27 @@ wait_stamp() {
   exit 3
 }
 
-title="" detail="" wait="" wait_id=""
+title="" detail="" wait="" wait_id="" confirm=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --title) title="${2:?--title 값이 없습니다}"; shift 2 ;;
     --detail) detail="${2:?--detail 값이 없습니다}"; shift 2 ;;
     --wait) wait=1; shift ;;
     --wait-id) wait_id="${2:?--wait-id 값이 없습니다}"; shift 2 ;;
+    --confirm) confirm="${2:?--confirm 값이 없습니다}"; shift 2 ;;
     *) echo "알 수 없는 인자: $1 (사용법: --title <제목> [--detail <내용>] [--wait] | --wait-id <ID> | [--wait])" >&2; exit 2 ;;
   esac
 done
 
 wflag=false; [[ -n "$wait" ]] && wflag=true
 [[ -n "$wait_id" ]] && wait_decision "$wait_id"
+
+# --confirm: 확인 창은 mod 가 띄우고, 허용·거부 기록(승인 도장 포함)도 mod 가 한다. 이 스크립트는 기록하지 않는다
+# (mod 가 없는 세션에서 확인 창 없이 승인되지 않도록).
+if [[ -n "$confirm" ]]; then
+  echo "확인 창 응답을 받았습니다(요청: $confirm). 결과는 mod 가 기록하고 요청한 세션에 알립니다"
+  exit 0
+fi
 
 if [[ -z "$title" ]]; then
   dir="$HOME/.local/state/$mod"

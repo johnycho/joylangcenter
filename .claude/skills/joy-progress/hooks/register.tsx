@@ -5,7 +5,7 @@
 // Orca·상태 파일·git 은 읽기만 한다.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
-import { RequestCards, decide, isOutside, mirrorWait, readRequests } from './approvals'
+import { CONFIRM_RE, RequestCards, decide, isOutside, mirrorWait, readRequests } from './approvals'
 import type { ApprovalRequest } from './approvals'
 
 import type { AutomationRow, JoyState } from '../types'
@@ -170,7 +170,7 @@ async function pollRequests($: EngineInterface): Promise<void> {
     void mirrorWait(
       $,
       r.id,
-      `🙋 다른 세션(${(r.origin ?? '').split('/').slice(-2).join('/')})이 이 레포 승인을 기다립니다: ${r.title}. 사용자가 입력창 위 카드에서 [승인]/[거절]을 누를 때까지 이 세션도 함께 기다립니다. \`bash ${script} --wait-id ${r.id}\` 를 셸 제한 시간 600000ms 로 실행하고, 종료코드 3이면 같은 명령을 다시 실행하세요. 결과가 나오면 다른 작업은 하지 말고 결과 한 줄만 보고하고 끝내세요(실제 작업은 요청한 세션이 합니다).`,
+      `🙋 다른 세션(${(r.origin ?? '').split('/').slice(-2).join('/')})이 이 레포 승인을 기다립니다: ${r.title}. 이 세션에 확인 창을 띄워 사용자 결정을 받습니다. \`bash ${script} --confirm ${r.id}\` 를 셸 제한 시간 600000ms 로 실행하세요(확인 창이 뜹니다 — 사용자가 허용하면 승인, 거부하면 거절). 결과가 나오면 다른 작업은 하지 말고 결과 한 줄만 보고하고 끝내세요(실제 작업은 요청한 세션이 합니다).`,
     )
   }
   // 새 요청은 운영체제 알림으로 한 번 알린다(같은 mod 를 쓰는 세션끼리 $.store 로 겹치지 않게)
@@ -191,6 +191,26 @@ async function onDecide($: EngineInterface, req: ApprovalRequest, ok: boolean, b
   await update($, reqMsg, () => m)
   await pollRequests($)
   $.clock.after(15_000, () => void update($, reqMsg, () => ''))
+}
+
+/** 확인 창 문구. 결정할 요청이 없으면 빈 글(확인 창을 띄우지 않음). */
+async function confirmReason($: EngineInterface, target: string): Promise<string> {
+  if (target === 'stamp') return ''
+  const req = (await readRequests($, reqHome)).find(r => r.id === target)
+  return req ? `🙋 승인 요청: ${req.title} — 허용 = 승인, 거부 = 거절` : ''
+}
+
+/** 확인 창의 허용·거부를 승인·거절로 기록하고 요청한 세션(과 cc)에 알린다 */
+async function onConfirm($: EngineInterface, target: string, allowed: boolean): Promise<void> {
+  if (target === 'stamp') {
+    void allowed
+    return
+  }
+  const req = (await readRequests($, reqHome)).find(r => r.id === target)
+  if (!req) return
+  const m = await decide($, reqHome, req, allowed, '확인 창', [], true)
+  await update($, reqMsg, () => m)
+  await pollRequests($)
 }
 
 export const register: Register = on => {
@@ -238,6 +258,13 @@ export const register: Register = on => {
         await update($, waiting, () => '')
       }
     }
+    const confirmTarget = e.tool === 'Bash' ? e.command.match(CONFIRM_RE)?.[1] : undefined
+    if (confirmTarget) {
+      const out = await next(e)
+      await update($, waiting, () => '')
+      await onConfirm($, confirmTarget, out.deny === undefined && !out.isError)
+      return out
+    }
     let ran: Awaited<ReturnType<typeof next>>
     try {
       ran = await next(e)
@@ -255,6 +282,16 @@ export const register: Register = on => {
   // 규칙·모드가 낸 ask 는 auto 모드면 분류기(tool.judge)가 먼저 판단한다 → 분류기도 ask 일 때만 표시하고,
   // 분류기가 돌지 않으면(기본 모드) 잠깐 뒤 표시한다. 분류기가 허용하면 아무것도 띄우지 않는다.
   on('tool.check', async ($, e, next) => {
+    // --confirm 명령은 Claude Code 확인 창으로 바꾼다(그 탭이 Orca 에서 확인 대기로 보인다)
+    const target = isActive && e.tool === 'Bash' ? String((e.input as { command?: unknown } | undefined)?.command ?? '').match(CONFIRM_RE)?.[1] : undefined
+    if (target) {
+      const r0 = await next(e)
+      const reason = await confirmReason($, target)
+      if (!reason) return r0
+      await update($, waiting, () => `확인 대기: ${reason}`)
+      void $.ui.notify(`⏸ ${reason}`)
+      return { ...r0, decision: 'ask', reason }
+    }
     const r = await next(e)
     if (isActive && r.decision === 'ask' && !e.op && e.tool !== 'AskUserQuestion' && e.tool !== 'ExitPlanMode') {
       const what = `${APPROVAL}${describeCall(e.tool, e.input)}`

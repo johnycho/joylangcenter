@@ -12,6 +12,11 @@ type Ui = ReturnType<EngineInterface['ui']['resolve']>
 
 const DAY = 86_400
 
+/**
+ * mod 가 Claude 에 넣는 프롬프트 앞 표시. 사용자 메시지가 아니므로 피드백 원장 기록 훅이 이 표시로 시작하는 프롬프트를 기록하지 않는다.
+ */
+export const MOD_MARK = '[mod:joy-progress]'
+
 export function requestsFile(home: string): string {
   return `${home}/.local/state/claude-approvals/requests.jsonl`
 }
@@ -84,7 +89,7 @@ async function removeRequest($: Dollar, home: string, id: string): Promise<void>
  * 요청한 세션(과 cc 세션: 오케스트레이션 coordinator 등)에 결과를 보낸다: 이 세션이면 프롬프트로, 다른 세션이면 메시지로.
  * 결과 안내 글을 돌려준다.
  */
-export async function decide($: Dollar, home: string, req: ApprovalRequest, ok: boolean, by: string, cc: string[] = []): Promise<string> {
+export async function decide($: Dollar, home: string, req: ApprovalRequest, ok: boolean, by: string, cc: string[] = [], quietSelf = false): Promise<string> {
   const time = new Date(await $.clock.now()).toTimeString().slice(0, 5)
   const text = ok
     ? `✅ 승인(${time}, ${by}): ${req.title}. 사용자가 승인 카드에서 승인했으니 이어서 진행하세요.`
@@ -99,7 +104,8 @@ export async function decide($: Dollar, home: string, req: ApprovalRequest, ok: 
   for (const id of targets) {
     const body = id === req.sessionId ? text : `${text} (요청: ${req.cwd.replace(/^.*\/(IdeaProjects|Documents)\//, '')} 세션 ${req.sessionId.slice(0, 8)})`
     if (id === me) {
-      void $.prompt.submit({ text: body })
+      // 이 세션의 확인 창으로 결정했으면 명령 결과로 이미 알고 있으므로 다시 알리지 않는다
+      if (!quietSelf) void $.prompt.submit({ text: `${MOD_MARK} ${body}` })
       continue
     }
     const r = await $.session.send({ to: { sessionId: id }, text: body }).catch(() => ({ isDelivered: false as const, reason: '보내기 실패' }))
@@ -162,8 +168,11 @@ export async function mirrorWait($: Dollar, key: string, prompt: string): Promis
     if (owner) return
     await $.store.set(`mirror:${key}`, me)
     if ((await $.store.get(`mirror:${key}`)) !== me) return
-    void $.prompt.submit({ text: prompt })
+    void $.prompt.submit({ text: `${MOD_MARK} ${prompt}` })
   } catch {
     // 저장소·프롬프트를 못 쓰면 함께 기다리지 않는다(요청한 세션은 그대로 기다린다)
   }
 }
+
+/** `request-approval.sh --confirm <요청ID|stamp>` — mod 가 이 명령을 '사람에게 묻기'로 바꿔 Claude Code 확인 창을 띄운다 */
+export const CONFIRM_RE = /request-approval\.sh\s+--confirm\s+(\S+)/
