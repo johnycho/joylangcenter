@@ -323,6 +323,36 @@ async function recover($: EngineInterface): Promise<void> {
   isActive = cwd === root || cwd.startsWith(`${root}/`)
 }
 
+/**
+ * 주기 조회·애니메이션 타이머. session.start 가 걸고, 모듈을 다시 불러온 세션(이번 로드에서 session.start 가 돌지 않음)은
+ * 처음 그리거나 명령·도구를 실행할 때 한 번 건다. 두 번 걸리지 않게 이 로드에서 걸었는지 기억한다.
+ */
+let timers: Timer[] = []
+let timersStarted = false
+
+function stopTimers(): void {
+  for (const t of timers) t.cancel()
+  timers = []
+  timersStarted = false
+}
+
+/** 이 세션이 이 mod 의 세션인데 이번 로드에서 타이머가 없으면 건다 */
+function ensureTimers($: EngineInterface): void {
+  if (!timersStarted && isActive) startTimers($)
+}
+
+function startTimers($: EngineInterface): void {
+  stopTimers()
+  timersStarted = true
+  timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
+  timers.push(
+    $.clock.every(FRAME_MS, async () => {
+      // 선택 대기 줄이 있을 때만 다시 그린다(자동화 실행 중 표시는 고정 글자)
+      if ((await read($, waiting)) !== '') await update($, tick, n => (n + 1) % 1000)
+    }),
+  )
+}
+
 /** 지금 세션이 이 mod 가 동작할 세션인지: 모듈을 다시 불러왔으면 세션 폴더로 다시 판단한다. 판단할 수 없으면 false */
 async function isActiveNow($: Parameters<typeof recover>[0]): Promise<boolean> {
   try {
@@ -334,7 +364,6 @@ async function isActiveNow($: Parameters<typeof recover>[0]): Promise<boolean> {
 }
 
 export const register: Register = on => {
-  let timers: Timer[] = []
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -343,8 +372,7 @@ export const register: Register = on => {
     botDir = `${home}/.orca/bots/joy-bot`
     isActive = e.cwd === root || e.cwd.startsWith(`${root}/`)
     await update($, active, () => isActive)
-    for (const t of timers) t.cancel()
-    timers = []
+    stopTimers()
     if (!isActive) return result
     await update($, waiting, () => '')
     await $.command.register({
@@ -353,13 +381,7 @@ export const register: Register = on => {
       argumentHint: '[auto,warn] [--pin|--off|--help]',
     })
     void refresh($)
-    timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
-    timers.push(
-      $.clock.every(FRAME_MS, async () => {
-        // 선택 대기 줄이 있을 때만 다시 그린다(자동화 실행 중 표시는 고정 글자)
-        if ((await read($, waiting)) !== '') await update($, tick, n => (n + 1) % 1000)
-      }),
-    )
+    startTimers($)
     return result
   })
 
@@ -367,6 +389,7 @@ export const register: Register = on => {
   // 다시 불러온 직후 session.start 가 끝나기 전이면 isActive 가 비어 있어 세션 폴더로 직접 판단한다.
   on('command.run', { command: 'board' }, async ($, e, next) => {
     await recover($)
+    ensureTimers($)
     return !(isActive || (await isActiveSession($))) ? next(e) : runBoard($, BOARD, e.args, {
       getPin: () => read($, pin),
       setPin: async p => void (await update($, pin, () => p)),
@@ -377,6 +400,7 @@ export const register: Register = on => {
 
   on('tool.call', async ($, e, next) => {
     await recover($)
+    ensureTimers($)
     if (!isActive) return next(e)
     if (e.tool === 'AskUserQuestion' || e.tool === 'ExitPlanMode') {
       const what = e.tool === 'ExitPlanMode' ? '계획 승인 대기' : '선택 대기'
@@ -418,6 +442,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // 이 mod 가 생기기 전부터 열려 있던 세션처럼 session.start 가 이 판정을 남기지 못했으면 세션 폴더로 다시 판단한다
     if (!((await read($, active)) || (await isActiveNow($))) || e.props.hasSurvey) return next(e)
+    ensureTimers($)
     const s = await read($, joy)
     const wait = await read($, waiting)
     const frame = await read($, tick)

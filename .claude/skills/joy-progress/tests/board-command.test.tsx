@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 // /board 를 명령으로 점검한다: 선택지 창(인자 없음·--pin·취소), 고정·해제, 버튼, 출력 카드, 다른 레포 세션
 const PLUGIN = 'joy-progress'
+const PERIOD = 60_000
 const CWD = '/home/u/Documents/joylangcenter'
 const ARG = 'auto'
 const NAME = '자동화'
@@ -21,10 +22,10 @@ const mocks = (on: On) => {
     return { value: { exitCode: 0, stdout: '{"result":{"automations":[]}}', stderr: '' } }
   })
   on('fs.read', () => ({ value: '{"id":"b"}' }))
-  mock.clock(on, { now: 1_000_000 })
+  const clock = mock.clock(on, { now: 1_000_000 })
   on('store.get', () => ({ value: undefined }))
   on('store.set', () => ({ value: undefined }))
-  return counter
+  return Object.assign(counter, { clock })
 }
 
 const ask = (on: On, answer: string | null) =>
@@ -205,4 +206,21 @@ test('고정 보드가 입력창 위 영역 한도의 절반 이하(노드·깊�
   expect(nodes).toBeLessThanOrEqual(10_000)
   expect(chars).toBeLessThanOrEqual(50_000)
   await ui.unmount()
+})
+
+test('session.start 가 이번 로드에서 돌지 않았어도 그리기·명령 때 주기 조회 타이머를 한 번만 건다', async ($, on) => {
+  const counter = mocks(on)
+  on('session.cwd', () => ({ value: '/home/u/Documents/joylangcenter' }))
+  for (let i = 0; i < 2; i++) {
+    const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
+    await ui.unmount()
+  }
+  await $.command.run({ command: 'board', args: `${ARG} --pin` })
+  const before = counter.runs
+  await counter.clock.advance(PERIOD)
+  const one = counter.runs - before
+  expect(one).toBeGreaterThan(0)
+  await counter.clock.advance(PERIOD)
+  // 타이머가 하나면 주기마다 같은 수만큼 늘어난다(둘이면 두 배)
+  expect(counter.runs - before).toBe(one * 2)
 })
