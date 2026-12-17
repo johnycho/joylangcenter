@@ -140,6 +140,16 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
+/** 규칙·모드의 ask 가 분류기 판단 없이 사람에게 가는지 기다려 보는 시간 */
+const ASK_GRACE_MS = 1500
+/** 판정이 ask 였지만 아직 사람에게 묻는지 모르는 호출 */
+const pendingAsk = new Map<string, { what: string; judging: boolean }>()
+
+async function showApproval($: EngineInterface, what: string): Promise<void> {
+  await update($, waiting, () => what)
+  void $.ui.notify(`⏸ ${what}`)
+}
+
 export const register: Register = on => {
   let isActive = false
   let timers: Timer[] = []
@@ -182,6 +192,7 @@ export const register: Register = on => {
     try {
       ran = await next(e)
     } finally {
+      pendingAsk.delete(e.tool_use_id)
       if ((await read($, waiting)).startsWith(APPROVAL)) await update($, waiting, () => '')
     }
     const command = e.tool === 'Bash' ? e.command : ''
@@ -189,13 +200,37 @@ export const register: Register = on => {
     return ran
   })
 
-  // 권한 판정이 '사람에게 묻기'면 확인 창이 뜬다: 무엇을 승인하려는지 대기 줄과 운영체제 알림으로 알린다
+  // 확인 창 대기 표시: 실제로 사람에게 묻는 경우만 보여 준다.
+  // 훅(PreToolUse)이 낸 ask 는 늘 사람에게 간다 → 바로 표시.
+  // 규칙·모드가 낸 ask 는 auto 모드면 분류기(tool.judge)가 먼저 판단한다 → 분류기도 ask 일 때만 표시하고,
+  // 분류기가 돌지 않으면(기본 모드) 잠깐 뒤 표시한다. 분류기가 허용하면 아무것도 띄우지 않는다.
   on('tool.check', async ($, e, next) => {
     const r = await next(e)
     if (isActive && r.decision === 'ask' && !e.op && e.tool !== 'AskUserQuestion' && e.tool !== 'ExitPlanMode') {
       const what = `${APPROVAL}${describeCall(e.tool, e.input)}`
-      await update($, waiting, () => what)
-      void $.ui.notify(`⏸ ${what}`)
+      const id = e.tool_use_id
+      if (r.hook || !id) await showApproval($, what)
+      else {
+        pendingAsk.set(id, { what, judging: false })
+        $.clock.after(ASK_GRACE_MS, () => {
+          const p = pendingAsk.get(id)
+          if (p && !p.judging) {
+            pendingAsk.delete(id)
+            void showApproval($, p.what)
+          }
+        })
+      }
+    }
+    return r
+  })
+
+  on('tool.judge', async ($, e, next) => {
+    const p = pendingAsk.get(e.tool_use_id)
+    if (p) p.judging = true
+    const r = await next(e)
+    if (p) {
+      pendingAsk.delete(e.tool_use_id)
+      if (r.decision === 'ask') await showApproval($, p.what)
     }
     return r
   })
