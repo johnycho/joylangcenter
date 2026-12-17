@@ -11,7 +11,7 @@ test('여러 줄 칸: 줄 나누기와 그림 문자 수는 줄마다 센 최대
   // 첫 줄: ✅ + 👥 = 2, 둘째 줄: ✅ = 1 → 2
   expect(wideCount([{ lines: [[{ text: '✅' }], [{ text: '✅' }]] }, { text: '👥 1/2' }])).toBe(2)
   expect(wideCount([{ lines: [[{ text: 'a' }], [{ text: '✅ ✅ ✅' }]] }, { text: '👥' }])).toBe(3)
-  expect(layoutColumns([{ title: 'a', width: 10 }], 30).widths).toEqual([30])
+  expect(layoutColumns([{ title: 'a', width: 10 }], 30).widths).toEqual([10])
 })
 
 test('열 폭은 내용에 맞춘다: 긴 열은 넓게, 짧은 열은 좁게, 모자라면 넓은 열부터 줄이고 그래도 모자라면 숨긴다', async () => {
@@ -27,10 +27,10 @@ test('열 폭은 내용에 맞춘다: 긴 열은 넓게, 짧은 열은 좁게, �
   // PR 은 고정 폭 19 보다 넓게(내용 28, 여유 칸 없음), 리뷰·Jira 는 내용 폭으로 좁게
   expect(m.map(c => c.width)).toEqual([11, 28, 4, 7])
   expect(m.map(c => c.min)).toEqual([10, 10, 4, 7])
-  // 넉넉하면 짧은 열은 그대로, 남는 폭은 가장 넓은 열(PR)에
+  // 넉넉하면 모든 열이 내용 폭 그대로(남는 폭을 열에 주지 않는다)
   const wide = layoutColumns(m, 120)
-  expect(wide.widths[2]).toBe(4)
-  expect(wide.widths[1]).toBeGreaterThan(28)
+  expect(wide.widths).toEqual([11, 28, 4, 7])
+  expect(wide.gap).toBe(1)
   // 모자라면 가장 넓은 열(PR)부터 줄인다
   const tight = layoutColumns(m, 55)
   expect(tight.shown).toEqual([0, 1, 2, 3])
