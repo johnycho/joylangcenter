@@ -1,5 +1,4 @@
 // 표 그리기: 칸 너비를 고정한 행을 쌓아 열을 맞추고, 쓸 수 있는 폭에 맞춰 간격·열 폭·숨길 열을 정한다.
-// inbound-progress·blog-progress·joy-progress 가 같은 내용을 쓴다(레포가 달라 각자 사본) — 고치면 세 사본을 똑같이 맞춘다.
 import type { EngineInterface } from 'claude-code'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>

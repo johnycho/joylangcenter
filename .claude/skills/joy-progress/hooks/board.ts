@@ -1,6 +1,5 @@
 // /board 명령: 절 이름을 쉼표로 골라 대화창에 출력하거나(--pin 이면) 입력창 위에 고정한다.
-// inbound-progress·blog-progress·joy-progress 가 같은 내용을 쓴다(레포가 달라 각자 사본) — 고치면 세 사본을 똑같이 맞춘다.
-// 절 목록·이름만 mod 마다 다르고(BoardSpec), 옵션·선택지 창·사용법은 같다.
+// 특정 mod 에 대한 내용을 넣지 않는다 — 절 목록·이름은 쓰는 쪽이 BoardSpec 으로 넘긴다.
 import type { EngineInterface } from 'claude-code'
 
 /** 보여 주는 방식: --pin 이면 입력창 위에 고정, 아니면 지금 대화창에 출력 */
@@ -60,7 +59,7 @@ export const PRINT_HEAD = '📋 화면 출력: '
 
 export function printedSections<S extends string>(spec: BoardSpec<S>, text: string): S[] {
   // 명령 결과 글 앞에 Claude Code 가 붙이는 플러그인 이름은 떼고 본다. 같은 명령을 여러 mod 가 등록하면
-  // "blog-progress+joy-progress+inbound-progress: " 처럼 이름이 + 로 이어진다
+  // "mod-a+mod-b: " 처럼 이름이 + 로 이어진다
   const first = (text.split('\n')[0] ?? '').replace(/^[\w+-]+:\s*/, '')
   if (!first.startsWith(PRINT_HEAD)) return []
   const names = first.slice(PRINT_HEAD.length).split(' · ')
