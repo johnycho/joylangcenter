@@ -12,6 +12,8 @@ export type ApprovalRequest = {
   /** 기다리는 동안 안 읽음·메모로 표시한 Orca 작업 공간 경로와 원래 메모 */
   orcaPath?: string
   prevComment?: string
+  /** 요청한 Claude 가 --wait 로 턴을 끝내지 않고 결정을 기다리는지(그러면 결과 메시지를 따로 보내지 않는다) */
+  wait?: boolean
 }
 
 /** joy-bot 자동화 한 개의 마지막 실행 */

@@ -16,6 +16,22 @@ export function requestsFile(home: string): string {
   return `${home}/.local/state/claude-approvals/requests.jsonl`
 }
 
+/** 결정 기록: --wait 로 기다리는 request-approval.sh 가 이 파일에서 자기 요청 ID 를 찾는다 */
+export function decisionsFile(home: string): string {
+  return `${home}/.local/state/claude-approvals/decisions.jsonl`
+}
+
+async function recordDecision($: Dollar, home: string, id: string, ok: boolean, by: string): Promise<void> {
+  let lines: string[] = []
+  try {
+    lines = (await $.fs.read(decisionsFile(home))).split('\n').filter(Boolean)
+  } catch {
+    lines = []
+  }
+  lines.push(JSON.stringify({ id, ok, by, at: Math.floor((await $.clock.now()) / 1000) }))
+  await $.fs.write(decisionsFile(home), lines.slice(-200).join('\n') + '\n')
+}
+
 /** 요청 목록(한 줄에 하나)을 읽는다. 하루 지난 요청과 깨진 줄은 버린다. */
 export function parseRequests(text: string, nowSec: number): ApprovalRequest[] {
   const out: ApprovalRequest[] = []
@@ -25,7 +41,7 @@ export function parseRequests(text: string, nowSec: number): ApprovalRequest[] {
       if (!r.id || !r.sessionId || !r.title) continue
       if (r.at && nowSec - r.at > DAY) continue
       if (out.some(x => x.id === r.id)) continue
-      out.push({ id: r.id, sessionId: r.sessionId, scope: r.scope ?? 'other', title: r.title, detail: r.detail ?? '', cwd: r.cwd ?? '', at: r.at ?? nowSec, orcaPath: r.orcaPath, prevComment: r.prevComment })
+      out.push({ id: r.id, sessionId: r.sessionId, scope: r.scope ?? 'other', title: r.title, detail: r.detail ?? '', cwd: r.cwd ?? '', at: r.at ?? nowSec, orcaPath: r.orcaPath, prevComment: r.prevComment, wait: r.wait === true })
     } catch {
       // 깨진 줄은 건너뛴다
     }
@@ -73,10 +89,12 @@ export async function decide($: Dollar, home: string, req: ApprovalRequest, ok: 
   const text = ok
     ? `✅ 승인(${time}, ${by}): ${req.title}. 사용자가 승인 카드에서 승인했으니 이어서 진행하세요.`
     : `❌ 거절(${time}, ${by}): ${req.title}. 사용자가 승인 카드에서 거절했으니 진행하지 말고, 필요하면 무엇을 바꿀지 사용자에게 물으세요.`
+  await recordDecision($, home, req.id, ok, by)
   await removeRequest($, home, req.id)
   void orcaRestore($, req.orcaPath, req.prevComment)
   const me = await $.session.id()
-  const targets = [req.sessionId, ...cc.filter(id => id !== req.sessionId)]
+  // --wait 로 기다리는 요청은 명령 출력으로 결과를 받으므로 요청한 세션에는 메시지를 보내지 않는다(cc 는 보냄)
+  const targets = [...(req.wait ? [] : [req.sessionId]), ...cc.filter(id => id !== req.sessionId)]
   const failed: string[] = []
   for (const id of targets) {
     const body = id === req.sessionId ? text : `${text} (요청: ${req.cwd.replace(/^.*\/(IdeaProjects|Documents)\//, '')} 세션 ${req.sessionId.slice(0, 8)})`
@@ -88,7 +106,8 @@ export async function decide($: Dollar, home: string, req: ApprovalRequest, ok: 
     if (!r.isDelivered && id === req.sessionId) failed.push(id)
   }
   const head = `${ok ? '✅ 승인' : '❌ 거절'}: ${req.title}`
-  return failed.length > 0 ? `⚠️ ${req.title}: 요청한 세션에 알리지 못했습니다(세션이 닫혔을 수 있음)` : `${head} · 알림 ${targets.length}개 세션`
+  if (failed.length > 0) return `⚠️ ${req.title}: 요청한 세션에 알리지 못했습니다(세션이 닫혔을 수 있음)`
+  return req.wait ? `${head} · 기다리던 세션이 이어서 진행` : `${head} · 알림 ${targets.length}개 세션`
 }
 
 /** 요청마다 [승인]·[거절] 버튼이 있는 카드 */
