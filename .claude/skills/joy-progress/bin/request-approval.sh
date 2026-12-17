@@ -9,9 +9,9 @@
 #         승인 → 종료코드 0, 거절 → 1, 9분 안에 결정이 없으면 → 3 (--wait-id <요청ID> 로 이어서 기다린다).
 #         셸 명령 제한 시간은 10분(600000ms)으로 준다.
 #       --wait 없이 쓰면 턴을 끝내도 되고, 결정되면 이 세션에 "✅ 승인"/"❌ 거절" 메시지가 온다.
-#   request-approval.sh --confirm <요청ID>|stamp
-#       이 탭에 Claude Code 확인 창을 띄워(mod 가 '사람에게 묻기'로 바꿈) Orca 상태를 확인 대기로 한다.
-#       허용 = 승인, 거부 = 거절(mod 가 기록). stamp 는 승인 도장(허용하면 mod 가 approve.sh 를 실행한다).
+#   request-approval.sh --confirm <요청ID>
+#       이 탭에 Claude Code 확인 창을 띄워 Orca 상태를 입력 대기 중으로 한다.
+#       허용 = 승인, 거부 = 거절(mod 가 기록). 확인 창은 사용자 설정 훅(bin/confirm-hook.py, bin/install-hook.sh 로 등록)이 띄운다.
 #       셸 제한 시간 600000ms 로 실행한다.
 #   request-approval.sh --wait-id <요청ID>
 #       이미 남긴 요청의 결정을 이어서 기다린다.

@@ -26,6 +26,7 @@ const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
 // 승인 요청 카드(bin/request-approval.sh --title …): 같은 범위의 모든 세션에 [승인]·[거절] 카드를 띄우고 누르면 요청한 세션에 결과를 보낸다
 const requests = atom({ plugin: 'joy-progress', key: 'requests' } as const, [] as ApprovalRequest[], { shape: 'req-1' })
 const reqMsg = atom({ plugin: 'joy-progress', key: 'reqMsg' } as const, '')
+const MOD_NAME = 'joy-progress'
 const REQ_SCOPE = 'joylangcenter'
 const REQ_POLL_MS = 5000
 let reqHome = ''
@@ -150,16 +151,6 @@ const COLS: Col[] = [
   { title: '다음 실행', width: 10, min: 8, drop: 1 },
 ]
 
-/** 규칙·모드의 ask 가 분류기 판단 없이 사람에게 가는지 기다려 보는 시간 */
-const ASK_GRACE_MS = 1500
-/** 판정이 ask 였지만 아직 사람에게 묻는지 모르는 호출 */
-const pendingAsk = new Map<string, { what: string; judging: boolean }>()
-
-async function showApproval($: EngineInterface, what: string): Promise<void> {
-  await update($, waiting, () => what)
-  void $.ui.notify(`⏸ ${what}`)
-}
-
 async function pollRequests($: EngineInterface): Promise<void> {
   const list = (await readRequests($, reqHome)).filter(r => r.scope === REQ_SCOPE)
   const before = await read($, requests)
@@ -208,19 +199,22 @@ async function onDecide($: EngineInterface, req: ApprovalRequest, ok: boolean, b
 
 /** 확인 창 문구. 결정할 요청이 없으면 빈 글(확인 창을 띄우지 않음). */
 async function confirmReason($: EngineInterface, target: string): Promise<string> {
-  if (target === 'stamp') return ''
   const req = (await readRequests($, reqHome)).find(r => r.id === target)
   return req ? `🙋 승인 요청: ${req.title} — 허용 = 승인, 거부 = 거절` : ''
 }
 
 /** 확인 창의 허용·거부를 승인·거절로 기록하고 요청한 세션(과 cc)에 알린다 */
 async function onConfirm($: EngineInterface, target: string, allowed: boolean): Promise<void> {
-  if (target === 'stamp') {
-    void allowed
-    return
-  }
   const req = (await readRequests($, reqHome)).find(r => r.id === target)
   if (!req) return
+  // 확인 창 훅(bin/confirm-hook.py)이 실제로 확인 창을 띄웠을 때만 기록한다 — 훅이 없으면 확인 창 없이 실행됐으므로 승인하지 않는다
+  const marker = `${reqHome}/.local/state/claude-approvals/asked/${target}`
+  const asked = await $.fs.read(marker).catch(() => '')
+  if (asked !== 'asked') {
+    await update($, reqMsg, () => `⚠️ 확인 창 훅이 등록되지 않아 승인하지 않았습니다 — ! bash ~/.claude/skills/${MOD_NAME}/bin/install-hook.sh`)
+    return
+  }
+  await $.fs.write(marker, '')
   const m = await decide($, reqHome, req, allowed, '확인 창', [], true)
   await update($, reqMsg, () => m)
   await pollRequests($)
@@ -282,7 +276,6 @@ export const register: Register = on => {
     try {
       ran = await next(e)
     } finally {
-      pendingAsk.delete(e.tool_use_id)
       if ((await read($, waiting)).startsWith(APPROVAL)) await update($, waiting, () => '')
     }
     const command = e.tool === 'Bash' ? e.command : ''
@@ -290,50 +283,6 @@ export const register: Register = on => {
     return ran
   })
 
-  // 확인 창 대기 표시: 실제로 사람에게 묻는 경우만 보여 준다.
-  // 훅(PreToolUse)이 낸 ask 는 늘 사람에게 간다 → 바로 표시.
-  // 규칙·모드가 낸 ask 는 auto 모드면 분류기(tool.judge)가 먼저 판단한다 → 분류기도 ask 일 때만 표시하고,
-  // 분류기가 돌지 않으면(기본 모드) 잠깐 뒤 표시한다. 분류기가 허용하면 아무것도 띄우지 않는다.
-  on('tool.check', async ($, e, next) => {
-    // --confirm 명령은 Claude Code 확인 창으로 바꾼다(그 탭이 Orca 에서 확인 대기로 보인다)
-    const target = isActive && e.tool === 'Bash' ? String((e.input as { command?: unknown } | undefined)?.command ?? '').match(CONFIRM_RE)?.[1] : undefined
-    if (target) {
-      const r0 = await next(e)
-      const reason = await confirmReason($, target)
-      if (!reason) return r0
-      await update($, waiting, () => `확인 대기: ${reason}`)
-      void $.ui.notify(`⏸ ${reason}`)
-      return { ...r0, decision: 'ask', reason }
-    }
-    const r = await next(e)
-    if (isActive && r.decision === 'ask' && !e.op && e.tool !== 'AskUserQuestion' && e.tool !== 'ExitPlanMode') {
-      const what = `${APPROVAL}${describeCall(e.tool, e.input)}`
-      const id = e.tool_use_id
-      if (r.hook || !id) await showApproval($, what)
-      else {
-        pendingAsk.set(id, { what, judging: false })
-        $.clock.after(ASK_GRACE_MS, () => {
-          const p = pendingAsk.get(id)
-          if (p && !p.judging) {
-            pendingAsk.delete(id)
-            void showApproval($, p.what)
-          }
-        })
-      }
-    }
-    return r
-  })
-
-  on('tool.judge', async ($, e, next) => {
-    const p = pendingAsk.get(e.tool_use_id)
-    if (p) p.judging = true
-    const r = await next(e)
-    if (p) {
-      pendingAsk.delete(e.tool_use_id)
-      if (r.decision === 'ask') await showApproval($, p.what)
-    }
-    return r
-  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (!isActive || e.props.hasSurvey) return next(e)
