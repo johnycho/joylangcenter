@@ -443,7 +443,7 @@ export const register: Register = on => {
       <Box flexDirection="column" gap={1} marginTop={1}>
         {wait && (
           <Text color="warning" bold wrap="truncate-end">
-            {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait} · Claude 가 답을 기다립니다`}
+            {`${SPINNER[frame % SPINNER.length] ?? ''} ⏸️ ${wait}  Claude 가 답을 기다립니다`}
           </Text>
         )}
         {show && !s && (
