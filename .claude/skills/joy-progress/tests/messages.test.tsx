@@ -75,7 +75,7 @@ test('작업용 마크다운 Write·커밋 메시지 실행 기록 아래 초안
   const row = (id: string, tool: string) => ({ plugin: PLUGIN, component: 'ToolUse', props: { tool_use_id: id, tool, input: {}, isRunning: false, isErrored: false, isInterrupted: false } }) as const
   for (const surface of ['terminal', 'desktop'] as const) {
     const w = await $.ui.mount({ ...row(ids[0] ?? '', 'Write'), surface })
-    expect(await w.find({ type: 'Text', text: '📋 작업 지시서 · a.md' })).toBeDefined()
+    expect(await w.find({ type: 'Text', text: '📋 작업 지시서  a.md' })).toBeDefined()
     await w.unmount()
     const doc = await $.ui.mount({ ...row(ids[1] ?? '', 'Write'), surface })
     expect(await doc.find({ type: 'Text', text: /README/ })).toBeUndefined()

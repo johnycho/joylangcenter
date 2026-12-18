@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { adfToMarkdown, addDraft, bashDrafts, blockedReason, callNeedsCard, classifyDraft, commitMessageOf, draftDocPathsOf, inputDraft, isWorkPath, mcpDraft, parseAnswerDrafts, storageToMarkdown } from '../hooks/drafts'
+import { expandShellVars, adfToMarkdown, addDraft, bashDrafts, blockedReason, callNeedsCard, classifyDraft, commitMessageOf, draftDocPathsOf, inputDraft, isWorkPath, mcpDraft, parseAnswerDrafts, storageToMarkdown } from '../hooks/drafts'
 
 test('작업용 경로만 초안으로 본다', async () => {
   expect(isWorkPath('/private/tmp/claude-1/x/scratchpad/a.md')).toBe(true)
@@ -123,7 +123,7 @@ test('명령 속 초안: gh pr create·merge, Jira·Confluence 본문 파일, he
   const missing = await bashDrafts('jq -n --rawfile b /tmp/none.html \'{}\' | curl -d @- https://x.atlassian.net/wiki/rest/api/content/1', '', read, '/h')
   expect(missing[0]?.body).toBe('파일을 읽지 못했습니다: /tmp/none.html')
   const heredoc = await bashDrafts("cat > /tmp/x/specs/a.md <<'EOF'\n[목표] 무엇\n- 일\nEOF", '', read, '/h')
-  expect(heredoc[0]).toMatchObject({ kind: 'spec', label: '작업 지시서 · a.md' })
+  expect(heredoc[0]).toMatchObject({ kind: 'spec', label: '작업 지시서  a.md' })
   const adf = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'QA 결과' }] }] })
   expect((await bashDrafts('python3 qa_comment.py spec.json --dry-run', adf, read, '/h'))[0]).toMatchObject({ label: 'Jira 댓글 초안 미리보기', body: 'QA 결과' })
   const blocks = JSON.stringify({ text: 't', blocks: [{ type: 'header', text: { type: 'plain_text', text: '매거진' } }, { type: 'section', text: { type: 'mrkdwn', text: '*요약*\n<https://x.io|논문>' } }, { type: 'divider' }] })
@@ -190,4 +190,11 @@ test('보낸 메시지·막힌 사유·접힌 묶음을 펼칠지', async () => 
   expect(callNeedsCard('Read', { file_path: '/tmp/x/pr-IBS-1.md' })).toBe(true)
   expect(callNeedsCard('Read', { file_path: '/repo/src/a.ts' })).toBe(false)
   expect(callNeedsCard('Bash', { command: 'python3 x.py' }, /x\.py/)).toBe(true)
+})
+
+test('명령 안에서 정한 셸 변수를 경로에 풀어 넣는다', async () => {
+  expect(expandShellVars('D=/tmp/s\ngit commit -F $D/commit.txt')).toBe('D=/tmp/s\ngit commit -F /tmp/s/commit.txt')
+  expect(expandShellVars('export B="/tmp/a b"; cat ${B}/x')).toBe('export B="/tmp/a b"; cat /tmp/a b/x')
+  expect(expandShellVars('git commit -F $UNSET/x')).toBe('git commit -F $UNSET/x')
+  expect(expandShellVars('X=$(pwd)\ncat $X/a')).toBe('X=$(pwd)\ncat $X/a')
 })

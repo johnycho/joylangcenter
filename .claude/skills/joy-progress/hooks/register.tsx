@@ -262,7 +262,7 @@ export function trendIssueMarkdown(text: string): { title: string; body: string 
     ...list(o.summary),
     '',
     '## 근거',
-    ...o.evidence.map((p, i) => [`${i + 1}. ${p.url ? `[${p.title ?? ''}](${p.url})` : p.title ?? ''}`, `   ${[p.authors, p.journal, p.year].filter(Boolean).join(' · ')}`, ...(p.design || p.participants ? [`   ${[p.design, p.participants].filter(Boolean).join(' · ')}`] : []), `   → ${p.finding ?? ''}`].join('\n')),
+    ...o.evidence.map((p, i) => [`${i + 1}. ${p.url ? `[${p.title ?? ''}](${p.url})` : p.title ?? ''}`, `   ${[p.authors, p.journal, p.year].filter(Boolean).join(', ')}`, ...(p.design || p.participants ? [`   ${[p.design, p.participants].filter(Boolean).join(', ')}`] : []), `   → ${p.finding ?? ''}`].join('\n')),
     '',
     '## 임상 적용 포인트',
     ...list(o.clinical),

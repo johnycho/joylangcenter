@@ -73,7 +73,7 @@ export function AgentResultCard({ ui, r, width = 80, ticketHref }: { ui: Ui; r: 
   const color = r.outcome === 'fail' ? 'error' : r.outcome === 'ok' ? 'success' : 'inactive'
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={color} paddingX={1} marginTop={1}>
-      <Box flexDirection="row" columnGap={1}>
+      <Box flexDirection="row" columnGap={1} marginBottom={1}>
         <Text bold>🤖 하위 에이전트 결과</Text>
         {r.ticket && ticketHref && (
           <Link href={ticketHref}>
@@ -87,12 +87,10 @@ export function AgentResultCard({ ui, r, width = 80, ticketHref }: { ui: Ui; r: 
             {r.outcome === 'fail' ? '❌' : '✅'}
           </Text>
         )}
-        <Text color="subtle" wrap="wrap">{`· ${r.type}${r.description ? ` · ${r.description}` : ''}`}</Text>
+        <Text color="subtle" wrap="wrap">{`${r.type}${r.description ? `  ${r.description}` : ''}`}</Text>
       </Box>
       {r.body ? (
-        <Box marginTop={1}>
-          <Markdown ui={ui} text={structureText(r.body)} width={width - 4} />
-        </Box>
+        <Markdown ui={ui} text={structureText(r.body)} width={width - 4} />
       ) : (
         <Box flexDirection="column">
           {r.headings.map(heading => (
@@ -142,7 +140,7 @@ export function FindingsCard({ ui, level, findings, width = 80 }: { ui: Ui; leve
   return (
     <Box flexDirection="column" gap={1} borderStyle="round" borderColor={important > 0 ? 'warning' : findings.length === 0 ? 'success' : 'claude'} paddingX={1} marginTop={1}>
       <Box flexDirection="row" columnGap={2}>
-        <Text bold>{`🔎 코드 리뷰 · ${findings.length}건${level ? ` · ${level}` : ''}`}</Text>
+        <Text bold>{`🔎 코드 리뷰  ${findings.length}건${level ? `  ${level}` : ''}`}</Text>
         {(['important', 'pre_existing', 'nit'] as const).map(s => (
           <Text key={s} color={count(s) === 0 ? 'subtle' : s === 'important' ? 'warning' : 'subtle'} bold={s === 'important'}>{`${SEVERITY_NAME[s]} ${count(s)}`}</Text>
         ))}
@@ -151,7 +149,7 @@ export function FindingsCard({ ui, level, findings, width = 80 }: { ui: Ui; leve
       {findings.map((f, i) => (
         <Box key={String(i)} flexDirection="column">
           <Text bold color="claude" wrap="wrap">
-            {[`${f.file}${f.line !== undefined ? `:${f.line}` : ''}`, f.severity ? SEVERITY_NAME[f.severity] ?? f.severity : '', f.verdict ?? '', f.category ?? '', f.outcome ? OUTCOME_NAME[f.outcome] ?? f.outcome : ''].filter(Boolean).join(' · ')}
+            {[`${f.file}${f.line !== undefined ? `:${f.line}` : ''}`, f.severity ? SEVERITY_NAME[f.severity] ?? f.severity : '', f.verdict ?? '', f.category ?? '', f.outcome ? OUTCOME_NAME[f.outcome] ?? f.outcome : ''].filter(Boolean).join('  ')}
           </Text>
           {f.short_summary && <Text bold wrap="wrap">{f.short_summary}</Text>}
           <Markdown ui={ui} text={f.summary} width={width - 4} />

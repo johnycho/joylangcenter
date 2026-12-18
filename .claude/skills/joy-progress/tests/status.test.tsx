@@ -117,7 +117,7 @@ test('Claude 본문의 커밋 메시지 코드 블록을 본문 아래 카드로
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: PLUGIN, component: 'AssistantMessage', surface, props: { text: msg, isFirstOfReply: true } })
     expect(await ui.find({ type: 'Text', text: 'engine' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '✍️ 커밋 메시지 · repo-a' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '✍️ 커밋 메시지  repo-a' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '  🆕 x.ts' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'feat: 무엇을 한다' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Co-Authored-By: Claude <c@x>' })).toBeDefined()
@@ -141,7 +141,7 @@ test('ReportFindings 코드 리뷰 카드와, 리뷰 형식 하위 에이전트 
   expect(await a.find({ type: 'Text', text: '주석' })).toBeDefined()
   await a.unmount()
   const f = await $.ui.mount(row('t-f', 'ReportFindings', { findings: [{ file: 'b.ts', line: 2, severity: 'nit', summary: '요약', failure_scenario: '시나리오' }] }))
-  expect(await f.find({ type: 'Text', text: '🔎 코드 리뷰 · 1건' })).toBeDefined()
+  expect(await f.find({ type: 'Text', text: '🔎 코드 리뷰  1건' })).toBeDefined()
   expect(await f.find({ type: 'Text', text: '실패 시나리오  시나리오' })).toBeDefined()
   await f.unmount()
 })
@@ -157,7 +157,7 @@ test('트렌드 호 issue.json Write 와 trend-notify --dry-run 미리보기 카
   const issue = { topic: '조기 개입', area: '언어발달', why: '왜', summary: ['a', 'b', 'c'], evidence: [{ title: '논문', url: 'https://x.io', finding: '효과 있음' }], clinical: ['c1'], caution: ['w1'], questions: ['q1'] }
   await $.tool.call({ tool: 'Write', file_path: '/tmp/issue.json', content: JSON.stringify(issue) })
   const w = await $.ui.mount({ plugin: PLUGIN, component: 'ToolUse', surface: 'terminal', props: { tool_use_id: ids[0] ?? '', tool: 'Write', input: {}, isRunning: false, isErrored: false, isInterrupted: false } })
-  expect(await w.find({ type: 'Text', text: '📰 트렌드 호 초안 · issue.json' })).toBeDefined()
+  expect(await w.find({ type: 'Text', text: '📰 트렌드 호 초안  issue.json' })).toBeDefined()
   expect(await w.find({ type: 'Text', text: '조기 개입' })).toBeDefined()
   expect(await w.find({ type: 'Text', text: '3줄 요약' })).toBeDefined()
   await w.unmount()

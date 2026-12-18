@@ -234,7 +234,9 @@ export function DraftCard({ ui, d, width = 80 }: { ui: Ui; d: Omit<DraftDoc, 'to
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={d.missing ? 'inactive' : 'claude'} paddingX={1} marginTop={1}>
-      <Text bold>{`${d.icon} ${[d.label, d.file].filter(Boolean).join(' · ')}`}</Text>
+      <Box marginBottom={1}>
+        <Text bold>{`${d.icon} ${[d.label, d.file].filter(Boolean).join('  ')}`}</Text>
+      </Box>
       {d.title && (
         <Text bold wrap="wrap">
           {d.title}
@@ -496,7 +498,9 @@ export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft;
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
-      <Text bold>{`${d.icon} ${[d.label, d.repo, d.rows ? `${d.rows.length}건` : '', d.changes ? `${d.changes.length}건` : ''].filter(Boolean).join(' · ')}`}</Text>
+      <Box marginBottom={1}>
+        <Text bold>{`${d.icon} ${[d.label, d.repo, d.rows ? `${d.rows.length}건` : '', d.changes ? `${d.changes.length}건` : ''].filter(Boolean).join('  ')}`}</Text>
+      </Box>
       {d.base && (
         <Text color="subtle" wrap="wrap">
           {d.base}
@@ -504,7 +508,7 @@ export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft;
       )}
       {d.files.map(f => (
         <Text key={f.path} wrap="wrap" color={f.isNew ? 'success' : undefined}>
-          {`  ${f.isNew ? '🆕' : '·'} ${f.path}`}
+          {`  ${f.isNew ? '🆕' : '-'} ${f.path}`}
         </Text>
       ))}
       {d.title && (
@@ -531,7 +535,7 @@ export function ChangeRows({ ui, rows }: { ui: Ui; rows: ChangeRow[] }) {
     <Box flexDirection="column" gap={1}>
       {rows.map((r, i) => (
         <Box key={String(i)} flexDirection="column">
-          {(r.where || r.note) && <Text bold color="claude" wrap="wrap">{[r.where, r.note].filter(Boolean).join(' · ')}</Text>}
+          {(r.where || r.note) && <Text bold color="claude" wrap="wrap">{[r.where, r.note].filter(Boolean).join('  ')}</Text>}
           <Text color="error" wrap="wrap">{`전  ${r.before}`}</Text>
           <Text color="success" wrap="wrap">{`후  ${r.after}`}</Text>
         </Box>
@@ -620,7 +624,18 @@ function jsonTitle(text: string): string {
  *   <li>`--dry-run` 출력이 Jira ADF·Slack 블록 JSON 이면 그 미리보기</li>
  * </ul>
  */
+/** 명령 안에서 먼저 정한 셸 변수(`D=/tmp/x`·`export D=…`)를 뒤쪽의 `$D`·`${D}` 자리에 풀어 넣는다. */
+export function expandShellVars(command: string): string {
+  const vars: Record<string, string> = {}
+  for (const m of command.matchAll(/(?:^|[\n;&]\s*)(?:export\s+)?([A-Za-z_]\w*)=("[^"\n]*"|'[^'\n]*'|[^\s;&|]+)/g)) {
+    const v = (m[2] ?? '').replace(/^["']|["']$/g, '')
+    if (!/\$\(|`/.test(v)) vars[m[1] ?? ''] = v.replace(/\$\{?(\w+)\}?/g, (all, n: string) => vars[n] ?? all)
+  }
+  return command.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (all, n: string) => vars[n] ?? all)
+}
+
 export async function bashDrafts(command: string, stdout: string, read: Reader, home: string): Promise<AnswerDraft[]> {
+  command = expandShellVars(command)
   const out: AnswerDraft[] = []
   const full = (p: string) => (p.startsWith('~/') ? `${home}${p.slice(1)}` : p)
   const tryRead = async (p: string) => {
@@ -659,7 +674,7 @@ export async function bashDrafts(command: string, stdout: string, read: Reader, 
   ]
   for (const h of heredocs) {
     const doc = classifyDraft(h.path, h.text)
-    if (doc) out.push({ ...EMPTY_DRAFT, kind: doc.kind, icon: doc.icon, label: [doc.label, doc.file].filter(Boolean).join(' · '), title: doc.title, body: doc.body })
+    if (doc) out.push({ ...EMPTY_DRAFT, kind: doc.kind, icon: doc.icon, label: [doc.label, doc.file].filter(Boolean).join('  '), title: doc.title, body: doc.body })
   }
   const orca = command.match(/\borca\s+orchestration\s+(send|reply|dispatch)\b/)
   if (orca) {
@@ -739,9 +754,11 @@ export function BlockedCard({ ui, reason }: { ui: Ui; reason: string }) {
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1} marginTop={1}>
-      <Text bold color="error">
-        ⛔ 막힌 사유
-      </Text>
+      <Box marginBottom={1}>
+        <Text bold color="error">
+          ⛔ 막힌 사유
+        </Text>
+      </Box>
       <Text wrap="wrap">{reason}</Text>
     </Box>
   )
