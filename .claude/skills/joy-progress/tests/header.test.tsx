@@ -11,7 +11,7 @@ test('머리글 버튼: 늘 아이콘만, 새로고침 중에도 버튼 영역 �
   expect(REFRESH_LABEL).toBe('↻')
   // 버튼 둘(이름 + 네 칸)과 사이 한 칸
   // 버튼 영역은 새로고침 중 ⏳ 가 들어가는 폭으로 고정
-  expect(buttonsWidth(true)).toBe(textWidth(BUSY_LABEL) + 4 + 1 + textWidth(CLOSE_LABEL) + 4)
+  expect(buttonsWidth(true)).toBe(textWidth(BUSY_LABEL) + 4 + textWidth(CLOSE_LABEL) + 4)
   expect(buttonsWidth(false)).toBe(textWidth(BUSY_LABEL) + 4)
   expect(collapseHint(120)).toBe('[-] 를 누르면 이 영역을 접습니다')
   expect(collapseHint(40)).toBe('')
@@ -26,5 +26,3 @@ test('새로고침 중 모래시계: 프레임마다 뒤집히고 폭은 같다'
   for (const f of BUSY_FRAMES) expect(textWidth(f)).toBe(textWidth(BUSY_LABEL))
 })
 
-test('새로고침 결과 안내', async () => {
-})

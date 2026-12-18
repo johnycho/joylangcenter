@@ -380,6 +380,7 @@ export const register: Register = on => {
       setPinned: async isOn => void (await update($, pin, () => (isOn ? 'auto' : ''))),
       refresh: () => refresh($),
       summary: () => summary($),
+      ask: (question, options) => $.ui.ask(question, options),
     })
   })
 

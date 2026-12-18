@@ -26,11 +26,11 @@ export function busyLabelOf(frame: number): string {
 const buttonWidth = (label: string) => textWidth(label) + 4
 
 /**
- * 머리글 오른쪽 버튼 영역 폭: `[ ↻ ] [ ✕ ]` 가 차지하는 폭으로 고정해 제목 줄이 흔들리지 않게 한다.
+ * 머리글 오른쪽 버튼 영역 폭: `[ ↻ ][ ✕ ]`(사이 빈칸 없이 붙임)가 차지하는 폭으로 고정해 제목 줄이 흔들리지 않게 한다.
  * 새로고침 중 두 칸짜리 `⏳` 로 바뀌어도 들어가도록 둘 중 넓은 쪽으로 잡는다.
  */
 export function buttonsWidth(hasClose: boolean): number {
-  return Math.max(buttonWidth(REFRESH_LABEL), buttonWidth(BUSY_LABEL)) + (hasClose ? 1 + buttonWidth(CLOSE_LABEL) : 0)
+  return Math.max(buttonWidth(REFRESH_LABEL), buttonWidth(BUSY_LABEL)) + (hasClose ? buttonWidth(CLOSE_LABEL) : 0)
 }
 
 /** 엔진이 입력창 위 영역에 그리는 접기 토글 `[-]` 안내. 좁으면 빈 문자열. */
@@ -54,7 +54,7 @@ export function BoardHeader({ ui, title, onRefresh, onClose, busy = false, frame
           {title}
         </Text>
       </Box>
-      <Box flexDirection="row" columnGap={1} flexShrink={0} justifyContent="flex-end" width={buttonsWidth(Boolean(onClose))}>
+      <Box flexDirection="row" flexShrink={0} justifyContent="flex-end" width={buttonsWidth(Boolean(onClose))}>
         <Button key="refresh" label={busy ? busyLabelOf(frame) : REFRESH_LABEL} hotkey="r" onPress={onRefresh} />
         {onClose && <Button key="close" label={CLOSE_LABEL} hotkey="x" onPress={onClose} />}
       </Box>

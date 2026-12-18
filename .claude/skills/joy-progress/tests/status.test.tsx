@@ -6,7 +6,7 @@ const PERIOD = 60_000
 const CWD = '/home/u/Documents/joylangcenter'
 const ARG = 'auto'
 const NAME = 'joy-bot 자동화'
-const CHOICE = '자동화 (마지막·다음 실행·결과)'
+const CHOICE = '대화창에 출력'
 const PIN_TITLE = /joy-bot 자동화/
 const CMD = 'bot-status'
 
@@ -56,7 +56,7 @@ test('/bot-status --pin → 선택지 → 고정(한 줄 안내), 입력창 위 
   ask(on, CHOICE)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const r = await $.command.run({ command: CMD, args: '--pin' })
-  expect(text(r)).toContain(`📌 입력창 위에 고정했습니다: ${NAME} · 해제 /${CMD} --off`)
+  expect(text(r)).toContain(`📌 입력창 위에 고정했습니다: ${NAME}  해제 /${CMD} --off`)
   expect(text(r)).not.toContain('|')
   const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: PIN_TITLE })).toBeDefined()
@@ -84,7 +84,7 @@ test('/bot-status 절 --pin 후 절 --off·--off, 선택지 취소', async ($, o
   expect(text(await $.command.run({ command: CMD, args: '--off' }))).toContain('고정을 해제했습니다')
   expect(text(await $.command.run({ command: CMD, args: '' }))).toContain(`📋 화면 출력: ${NAME}`)
   expect(text(await $.command.run({ command: CMD, args: 'xyz' }))).toContain('알 수 없는 입력입니다')
-  expect(text(await $.command.run({ command: CMD, args: '-h' }))).toContain(`/${CMD} 사용법`)
+  expect(text(await $.command.run({ command: CMD, args: '-h' }))).toContain(`/${CMD} 사용 방법`)
 })
 
 test('출력 카드: 여러 mod 이름이 붙은 결과에서도 그리고 [↻] 가 새로 읽는다', async ($, on) => {

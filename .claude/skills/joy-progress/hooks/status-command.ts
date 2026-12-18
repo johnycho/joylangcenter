@@ -34,10 +34,10 @@ export function statusUsage(name: string, what: string): string {
   return [
     '| 명령 | 동작 |',
     '|---|---|',
-    `| \`/${name}\` | 대화창에 출력: ${what} |`,
+    `| \`/${name}\` | 출력·고정 중 고르는 선택지(닫으면 대화창에 출력): ${what} |`,
     `| \`/${name} --pin\` | 입력창 위에 고정 (계속 보이고 자동 갱신) |`,
     `| \`/${name} --off\` | 고정 해제 |`,
-    `| \`/${name} --help\` | 이 사용법 |`,
+    `| \`/${name} --help\` | 이 사용 방법 |`,
   ].join('\n')
 }
 
@@ -47,7 +47,13 @@ export type StatusHooks = {
   refresh: () => Promise<void>
   /** 기록용 요약(마크다운). 화면에는 출력 카드·입력창 위 훅이 그린다 */
   summary: () => Promise<string>
+  /** 인자 없이 실행했을 때 출력·고정을 고르게 묻는다(선택지 창). 없거나 창을 닫으면 출력한다 */
+  ask?: (question: string, options: readonly string[]) => Promise<string>
 }
+
+/** 인자 없이 실행했을 때 고르는 선택지 */
+export const PRINT_CHOICE = '대화창에 출력'
+export const PIN_CHOICE = '입력창 위에 고정'
 
 /**
  * 상태 명령 하나를 처리한다.
@@ -59,19 +65,32 @@ export async function runStatus(name: string, what: string, args: string, hooks:
   const cmd = parseStatusCommand(args)
   switch (cmd.op) {
     case 'help':
-      return { text: `**/${name} 사용법**\n\n${statusUsage(name, what)}` }
+      return { text: `**/${name} 사용 방법**\n\n${statusUsage(name, what)}` }
     case 'unknown':
-      return { text: `알 수 없는 입력입니다: \`${cmd.word}\` (받은 입력: \`${args.trim()}\`). 사용법:\n\n${statusUsage(name, what)}` }
+      return { text: `알 수 없는 입력입니다: \`${cmd.word}\` (받은 입력: \`${args.trim()}\`). 사용 방법:\n\n${statusUsage(name, what)}` }
     case 'off':
       await hooks.setPinned(false)
       return { text: '입력창 위 고정을 해제했습니다.' }
     case 'pin':
-      await hooks.refresh()
-      await hooks.setPinned(true)
-      // 고정은 입력창 위에 그리므로 명령 결과에는 한 줄 안내만 남긴다
-      return { text: `📌 입력창 위에 고정했습니다: ${what} · 해제 /${name} --off` }
-    case 'print':
+      return pinStatus(name, what, hooks)
+    case 'print': {
+      // 인자 없이 실행하면 출력·고정을 고르게 묻는다. 창을 닫거나 물을 수 없으면 출력한다
+      let choice = PRINT_CHOICE
+      try {
+        if (hooks.ask) choice = await hooks.ask(`${what} 화면을 어떻게 볼까요?`, [PRINT_CHOICE, PIN_CHOICE])
+      } catch {
+        choice = PRINT_CHOICE
+      }
+      if (choice === PIN_CHOICE) return pinStatus(name, what, hooks)
       await hooks.refresh()
       return { text: `${PRINT_HEAD}${what}\n\n${await hooks.summary()}` }
+    }
   }
+}
+
+async function pinStatus(name: string, what: string, hooks: StatusHooks): Promise<{ text: string }> {
+  await hooks.refresh()
+  await hooks.setPinned(true)
+  // 고정은 입력창 위에 그리므로 명령 결과에는 한 줄 안내만 남긴다
+  return { text: `📌 입력창 위에 고정했습니다: ${what}  해제 /${name} --off` }
 }
