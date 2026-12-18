@@ -132,7 +132,9 @@ function splitEnum(text: string): { lead: string; items: string[]; tail: string 
   // 마지막 항목 끝의 물음 문장·뒤이은 문장은 목록 밖으로
   let tail = ''
   const last = items[items.length - 1] ?? ''
-  const cut = [...last.matchAll(SENTENCE_END)].find(m => /[?？]/.test(last.slice((m.index ?? 0) + m[0].length)))
+  // 물음표가 처음 나오는 문장의 바로 앞 문장 경계에서 자른다
+  const q = last.search(/[?？]/)
+  const cut = q < 0 ? undefined : [...last.matchAll(SENTENCE_END)].filter(m => (m.index ?? 0) < q).pop()
   if (cut) {
     const at = (cut.index ?? 0) + cut[0].length
     tail = last.slice(at).trim()
@@ -155,15 +157,17 @@ function blockOf(text: string, bullet: boolean): string[] {
   const e = splitEnum(text)
   if (e) {
     const out: string[] = []
-    if (e.lead) out.push(...sentencesOf(e.lead).map(t => (bullet ? `- ${t}` : t)))
-    // 항목이 여러 문장이면 첫 문장만 항목 줄에, 나머지는 그 아래 한 단계 들여 쓴 목록으로
+    if (e.lead) out.push(...sentencesOf(e.lead).map(t => (bullet ? `- ${t}` : t)), '')
+    // 항목이 여러 문장이면 첫 문장만 항목 줄에, 나머지는 그 아래 한 단계 들여 쓴 목록으로. 그런 목록은 항목 사이를 한 줄 띄운다
     const pad = bullet ? '  ' : ''
-    e.items.forEach((it, i) => {
-      const [head = '', ...more] = sentencesOf(it)
+    const split = e.items.map(it => sentencesOf(it))
+    const roomy = split.some(x => x.length > 1)
+    split.forEach(([head = '', ...more], i) => {
+      if (roomy && i > 0) out.push('')
       out.push(`${pad}${i + 1}. ${head}`)
       for (const m of more) out.push(`${pad}  - ${m}`)
     })
-    if (e.tail) out.push(...sentencesOf(e.tail).map(t => (bullet ? `- ${t}` : t)))
+    if (e.tail) out.push('', ...sentencesOf(e.tail).map(t => (bullet ? `- ${t}` : t)))
     return out
   }
   const ss = sentencesOf(text)

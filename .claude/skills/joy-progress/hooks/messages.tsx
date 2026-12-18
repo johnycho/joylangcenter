@@ -61,7 +61,9 @@ export function IncomingCard({ ui, icon, from, text, more = 0, width = 80 }: { u
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1} marginTop={1}>
       <Text bold color="claude">{`${icon} ${from}`}</Text>
-      <Markdown ui={ui} text={structureText(text)} width={width - 4} maxLines={BODY_LINES} more={more} />
+      <Box marginTop={1}>
+        <Markdown ui={ui} text={structureText(text)} width={width - 4} maxLines={BODY_LINES} more={more} />
+      </Box>
     </Box>
   )
 }
@@ -88,7 +90,9 @@ export function AgentResultCard({ ui, r, width = 80, ticketHref }: { ui: Ui; r: 
         <Text color="subtle" wrap="wrap">{`· ${r.type}${r.description ? ` · ${r.description}` : ''}`}</Text>
       </Box>
       {r.body ? (
-        <Markdown ui={ui} text={structureText(r.body)} width={width - 4} />
+        <Box marginTop={1}>
+          <Markdown ui={ui} text={structureText(r.body)} width={width - 4} />
+        </Box>
       ) : (
         <Box flexDirection="column">
           {r.headings.map(heading => (
