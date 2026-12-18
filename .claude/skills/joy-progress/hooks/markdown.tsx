@@ -209,6 +209,12 @@ export function structureText(text: string): string {
   return out.join('\n')
 }
 
+/** 카드 제목 아래 흐린 가로선. 빈 줄보다 덜 떨어져 보이게 제목과 본문을 나눈다(width 는 카드 안쪽 폭). */
+export function CardRule({ ui, width = 76 }: { ui: Ui; width?: number }) {
+  const { Text } = ui
+  return <Text color="inactive">{'┄'.repeat(Math.max(4, Math.min(width, 160)))}</Text>
+}
+
 /** 블록이 차지하는 대략의 줄 수(자르기 기준). */
 function linesOf(b: Block): number {
   if (b.kind === 'code') return b.lines.length

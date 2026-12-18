@@ -1,7 +1,7 @@
 // rule-sync 피드백 원장(feedback.py) 출력 카드: 대응표·미처리 피드백·확인·상태. 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
 import type { RenderChildren } from 'claude-code'
 
-import { Markdown } from './markdown'
+import { CardRule, Markdown } from './markdown'
 import { Table, cellWidth } from './table'
 import type { Cell, Col, Ui } from './table'
 
@@ -147,9 +147,12 @@ export function RuleSyncCard({ ui, kind, output, isErrored, width = 80, files = 
   const { Box, Text } = ui
   const inner = width - 4
   const frame = (title: string, color: string, body: RenderChildren) => (
-    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={color} paddingX={1} marginTop={1}>
+    <Box flexDirection="column" borderStyle="round" borderColor={color} paddingX={1} marginTop={1}>
       <Text bold>{title}</Text>
-      {body}
+      <CardRule ui={ui} width={inner} />
+      <Box flexDirection="column" gap={1}>
+        {body}
+      </Box>
     </Box>
   )
   if (kind === 'table') {

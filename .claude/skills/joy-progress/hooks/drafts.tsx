@@ -1,5 +1,5 @@
 // 초안 카드(작업 지시서·커밋 메시지·Jira·Confluence·메시지 초안·그 밖 마크다운): 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
-import { Markdown } from './markdown'
+import { CardRule, Markdown } from './markdown'
 import { LedgerRows, isLedgerHeader, parseLedgerTable } from './rulesync'
 import type { LedgerRow } from './rulesync'
 import type { Ui } from './table'
@@ -234,14 +234,13 @@ export function DraftCard({ ui, d, width = 80 }: { ui: Ui; d: Omit<DraftDoc, 'to
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={d.missing ? 'inactive' : 'claude'} paddingX={1} marginTop={1}>
-      <Box marginBottom={1}>
-        <Text bold>{`${d.icon} ${[d.label, d.file].filter(Boolean).join('  ')}`}</Text>
-      </Box>
+      <Text bold>{`${d.icon} ${[d.label, d.file].filter(Boolean).join('  ')}`}</Text>
       {d.title && (
         <Text bold wrap="wrap">
           {d.title}
         </Text>
       )}
+      <CardRule ui={ui} width={width - 4} />
       {d.missing ? (
         <Text color="subtle" wrap="wrap">{`파일을 읽지 못했습니다: ${d.path}`}</Text>
       ) : (
@@ -498,9 +497,8 @@ export function AnswerDraftCard({ ui, d, width = 80 }: { ui: Ui; d: AnswerDraft;
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
-      <Box marginBottom={1}>
-        <Text bold>{`${d.icon} ${[d.label, d.repo, d.rows ? `${d.rows.length}건` : '', d.changes ? `${d.changes.length}건` : ''].filter(Boolean).join('  ')}`}</Text>
-      </Box>
+      <Text bold>{`${d.icon} ${[d.label, d.repo, d.rows ? `${d.rows.length}건` : '', d.changes ? `${d.changes.length}건` : ''].filter(Boolean).join('  ')}`}</Text>
+      <CardRule ui={ui} width={width - 4} />
       {d.base && (
         <Text color="subtle" wrap="wrap">
           {d.base}
@@ -750,15 +748,14 @@ export function callNeedsCard(tool: string, input: unknown, extra?: RegExp): boo
 const CARD_COMMAND = /\borca\s+orchestration\s+(check|inbox|worker-read|send|reply)\b|rule-sync\/feedback\.py|\bgh\s+pr\s+(create|merge)\b|atlassian\.net|\/rest\/api\/|<<-?\s*['"]?\w+|--dry-run|\bgit\b[^\n]*\bcommit\b|agent-run/
 
 /** 훅·정책이 막은 사유 전문 카드 */
-export function BlockedCard({ ui, reason }: { ui: Ui; reason: string }) {
+export function BlockedCard({ ui, reason, width = 80 }: { ui: Ui; reason: string; width?: number }) {
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1} marginTop={1}>
-      <Box marginBottom={1}>
-        <Text bold color="error">
-          ⛔ 막힌 사유
-        </Text>
-      </Box>
+      <Text bold color="error">
+        ⛔ 막힌 사유
+      </Text>
+      <CardRule ui={ui} width={width - 4} />
       <Text wrap="wrap">{reason}</Text>
     </Box>
   )
