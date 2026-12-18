@@ -194,7 +194,7 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame }: { ui: Ui; s:
   ])
   // 경고(실패 표시·미커밋·gh 계정·조회 실패 각 줄)는 이 표에 늘 함께 보인다
   const warnings = warningsOf(s)
-  const title = `🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ·  ✅ ${ACCOUNT}` : ''}`
+  const title = `🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ✅ ${ACCOUNT}` : ''}`
   // 넓은 화면에서는 내용(표·머리글) 폭에서 멈추고, 좁으면 화면 폭에 맞춘다. 범례·경고 줄은 그 폭 안에서 줄바꿈한다
   const outer = fitBoxWidth(avail, [{ cols: COLS, rows }], [cellWidth(title) + buttonsWidth(Boolean(onClose)) + 1])
   return (
