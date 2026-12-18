@@ -111,8 +111,11 @@ test('고정 화면의 새로고침·고정 해제 버튼', async ($, on) => {
   await ui.press({ key: 'close' })
   await ui.unmount()
   const after = await $.ui.mount({ ...band, surface: 'terminal' })
-  // 고정을 풀면 고정 해제 버튼이 없어진다(경고가 있으면 표는 남음)
-  expect(await after.find({ type: 'Button', key: 'close' })).toBeUndefined()
+  // 고정을 풀어도 경고가 있으면 표는 남고, 그 [✕] 는 표를 이 세션에서 숨긴다
   expect(await after.find({ type: 'Button', key: 'refresh' })).toBeDefined()
+  await after.press({ key: 'close' })
   await after.unmount()
+  const gone = await $.ui.mount({ ...band, surface: 'terminal' })
+  expect(await gone.find({ type: 'Button', key: 'refresh' })).toBeUndefined()
+  await gone.unmount()
 })

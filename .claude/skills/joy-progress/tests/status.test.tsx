@@ -46,7 +46,8 @@ test('/bot-status 인자 없음 → 선택지 → 출력(고정 안 됨)', async
   const r = await $.command.run({ command: CMD, args: '' })
   expect(text(r)).toContain(`📋 화면 출력: ${NAME}`)
   const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
-  expect(await ui.find({ type: 'Button', key: 'close' })).toBeUndefined()
+  // 고정하지 않았으므로 고정 안내가 없다(경고로 저절로 보이는 표의 [✕] 는 숨김 버튼)
+  expect(await ui.find({ type: 'Text', text: /📌/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -65,9 +66,13 @@ test('/bot-status --pin → 선택지 → 고정(한 줄 안내), 입력창 위 
   expect(counter.runs).toBeGreaterThan(before)
   await ui.press({ key: 'close' })
   await ui.unmount()
+  // 고정을 풀면 저절로 보이는 표로 돌아오고, 그 [✕] 는 표를 숨긴다
   const after = await $.ui.mount({ ...band(160), surface: 'terminal' })
-  expect(await after.find({ type: 'Button', key: 'close' })).toBeUndefined()
+  await after.press({ key: 'close' })
   await after.unmount()
+  const gone = await $.ui.mount({ ...band(160), surface: 'terminal' })
+  expect(await gone.find({ type: 'Button', key: 'refresh' })).toBeUndefined()
+  await gone.unmount()
 })
 
 test('/bot-status 절 --pin 후 절 --off·--off, 선택지 취소', async ($, on) => {
