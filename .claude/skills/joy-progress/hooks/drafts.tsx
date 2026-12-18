@@ -232,6 +232,8 @@ export function addDraft(list: DraftDoc[], one: DraftDoc, keep = 20): DraftDoc[]
 
 export function DraftCard({ ui, d, width = 80 }: { ui: Ui; d: Omit<DraftDoc, 'toolUseId' | 'at'>; width?: number }) {
   const { Box, Text } = ui
+  // 예전에 저장된, 풀리지 않은 경로의 '못 읽음' 카드는 그리지 않는다
+  if (d.missing && isUnresolvedPath(d.path)) return null
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={d.missing ? 'inactive' : 'claude'} paddingX={1} marginTop={1}>
       <Text bold>{`${d.icon} ${[d.label, d.file].filter(Boolean).join('  ')}`}</Text>
@@ -250,8 +252,14 @@ export function DraftCard({ ui, d, width = 80 }: { ui: Ui; d: Omit<DraftDoc, 'to
   )
 }
 
+/** 풀리지 않은 셸 변수·코드 조각이 남은 경로(글 속에 적힌 명령 예시 등). 이런 경로는 카드로 만들지 않는다. */
+export function isUnresolvedPath(path: string): boolean {
+  return /\$|[()[\]{}]|…|\.\.\.$/.test(path)
+}
+
 /** 경로의 초안 파일을 읽어 카드 내용을 만든다. 읽지 못하면 경로만 남긴다. 해당 없는 파일이면 null. */
 export async function loadDraftDoc(read: (path: string) => Promise<string>, home: string, path: string, force?: DraftKind): Promise<Omit<DraftDoc, 'toolUseId' | 'at'> | null> {
+  if (isUnresolvedPath(path)) return null
   const full = path.startsWith('~/') ? `${home}${path.slice(1)}` : path
   try {
     return classifyDraft(full, await read(full), force)
@@ -277,7 +285,7 @@ export async function draftsFromToolCall(call: { tool: string; file_path?: unkno
     }
   }
   if (call.tool === 'Bash' && typeof call.command === 'string') {
-    const msg = commitMessageOf(call.command)
+    const msg = commitMessageOf(expandShellVars(call.command))
     if (msg?.file) return [await loadDraftDoc(read, home, msg.file, 'commit')].filter(isDoc)
     if (msg?.text) return [classifyDraft('', msg.text, 'commit')].filter(isDoc)
   }
@@ -626,8 +634,11 @@ function jsonTitle(text: string): string {
 export function expandShellVars(command: string): string {
   const vars: Record<string, string> = {}
   for (const m of command.matchAll(/(?:^|[\n;&]\s*)(?:export\s+)?([A-Za-z_]\w*)=("[^"\n]*"|'[^'\n]*'|[^\s;&|]+)/g)) {
+    const name = m[1] ?? ''
     const v = (m[2] ?? '').replace(/^["']|["']$/g, '')
-    if (!/\$\(|`/.test(v)) vars[m[1] ?? ''] = v.replace(/\$\{?(\w+)\}?/g, (all, n: string) => vars[n] ?? all)
+    // 처음 정한 값만 쓰고, 괄호가 든 값(명령 치환·heredoc 속 다른 언어 코드)은 셸 변수로 보지 않는다
+    if (name in vars || /\$\(|`|[()[\]]/.test(v)) continue
+    vars[name] = v.replace(/\$\{?(\w+)\}?/g, (all, n: string) => vars[n] ?? all)
   }
   return command.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (all, n: string) => vars[n] ?? all)
 }
@@ -647,7 +658,7 @@ export async function bashDrafts(command: string, stdout: string, read: Reader, 
     const title = optionOf(command, ['--title', '-t']) ?? ''
     const named = optionOf(command, ['--body-file', '-F'])
     // --body-file - 는 표준입력(heredoc)으로 받은 본문이다
-    const file = named === '-' ? null : named
+    const file = named === '-' || (named && isUnresolvedPath(named)) ? null : named
     const body = named === '-' ? heredocText(command) : file ? await tryRead(file) : optionOf(command, ['--body', '-b'])
     if (title || body !== null) out.push({ ...EMPTY_DRAFT, kind: 'pr', icon: '📝', label: 'PR 초안', base: file ?? '', title, body: body ?? (file ? `파일을 읽지 못했습니다: ${file}` : '') })
   }
@@ -659,7 +670,7 @@ export async function bashDrafts(command: string, stdout: string, read: Reader, 
   if (/atlassian\.net|\/rest\/api\/[23]\/|\/wiki\/(api|rest)\//.test(command) && !/\bgh\s/.test(command)) {
     const files = [...command.matchAll(/(?:-d|--data(?:-binary|-raw)?)\s*['"]?@([^\s'"]+)/g), ...command.matchAll(/--rawfile\s+\w+\s+['"]?([^\s'"]+)/g)].map(m => m[1] ?? '')
     // `@-`(표준 입력)는 파일이 아니므로 뺀다
-    for (const f of [...new Set(files)].filter(f => f && f !== '-')) {
+    for (const f of [...new Set(files)].filter(f => f && f !== '-' && !isUnresolvedPath(f))) {
       const text = await tryRead(f)
       out.push(text === null ? { ...EMPTY_DRAFT, label: '본문 초안', base: f, body: `파일을 읽지 못했습니다: ${f}` } : { ...EMPTY_DRAFT, base: f, ...bodyDraft(text, command) })
     }

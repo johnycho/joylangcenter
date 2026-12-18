@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { expandShellVars, adfToMarkdown, addDraft, bashDrafts, blockedReason, callNeedsCard, classifyDraft, commitMessageOf, draftDocPathsOf, inputDraft, isWorkPath, mcpDraft, parseAnswerDrafts, storageToMarkdown } from '../hooks/drafts'
+import { draftsFromToolCall, expandShellVars, isUnresolvedPath, adfToMarkdown, addDraft, bashDrafts, blockedReason, callNeedsCard, classifyDraft, commitMessageOf, draftDocPathsOf, inputDraft, isWorkPath, mcpDraft, parseAnswerDrafts, storageToMarkdown } from '../hooks/drafts'
 
 test('작업용 경로만 초안으로 본다', async () => {
   expect(isWorkPath('/private/tmp/claude-1/x/scratchpad/a.md')).toBe(true)
@@ -197,4 +197,26 @@ test('명령 안에서 정한 셸 변수를 경로에 풀어 넣는다', async (
   expect(expandShellVars('export B="/tmp/a b"; cat ${B}/x')).toBe('export B="/tmp/a b"; cat /tmp/a b/x')
   expect(expandShellVars('git commit -F $UNSET/x')).toBe('git commit -F $UNSET/x')
   expect(expandShellVars('X=$(pwd)\ncat $X/a')).toBe('X=$(pwd)\ncat $X/a')
+  // 뒤에 나온 heredoc 속 Python 대입(D=sys.argv[1])은 셸 변수로 보지 않는다
+  expect(expandShellVars("D=/tmp/s\npython3 - <<'EOF'\nD=sys.argv[1]\nEOF\ncurl -d @$D/a.json")).toContain('curl -d @/tmp/s/a.json')
+})
+
+test('git commit -F $D/... 도 명령 안의 변수를 풀어 커밋 메시지 파일을 읽는다', async () => {
+  const files: Record<string, string> = { '/tmp/s/c.txt': 'fix: 제목\n\n본문' }
+  const read = async (p: string) => {
+    const v = files[p]
+    if (v === undefined) throw new Error('ENOENT')
+    return v
+  }
+  const found = await draftsFromToolCall({ tool: 'Bash', command: 'D=/tmp/s\ngit commit -q -F $D/c.txt' }, read, '/home/u')
+  expect(found[0]).toMatchObject({ kind: 'commit', title: 'fix: 제목' })
+})
+
+test('풀리지 않은 변수·말줄임이 남은 경로는 카드로 만들지 않는다', async () => {
+  expect(isUnresolvedPath('$D/c.txt')).toBe(true)
+  expect(isUnresolvedPath('sys.argv[1]/a.json')).toBe(true)
+  expect(isUnresolvedPath('/tmp/s/…')).toBe(true)
+  expect(isUnresolvedPath('/tmp/s/commit-1.txt')).toBe(false)
+  const read = async () => { throw new Error('ENOENT') }
+  expect(await draftsFromToolCall({ tool: 'Bash', command: "python3 - <<'EOF'\n# git commit -F $D/… 도 읽는다\nEOF" }, read, '/home/u')).toEqual([])
 })
