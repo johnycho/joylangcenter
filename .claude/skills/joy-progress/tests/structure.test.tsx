@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { structureText } from '../hooks/markdown'
+import { fitColumnWidths, structureText, wrapToWidth } from '../hooks/markdown'
+import { cellWidth } from '../hooks/table'
 
 // 한 줄로 길게 이어 쓴 질문·완료 보고를 꼬리표·번호 목록·문장 줄로 나눈다
 test('질문: 번호 선택지를 목록으로, 추천 표시, 물음 문장은 굵게', async () => {
@@ -51,4 +52,14 @@ test('여러 문장 항목은 첫 문장 아래 목록으로, 항목 사이 한 
 test('짧은 줄·목록·코드·표는 그대로', async () => {
   const t = ['짧은 줄: 그대로', '- 목록: ' + 'x'.repeat(130), '```', 'a: ' + 'y'.repeat(130), '```', '| a | b |'].join('\n')
   expect(structureText(t)).toBe(t)
+})
+
+test('표 칸은 자르지 않고 칸 폭 안에서 줄을 바꾼다', async () => {
+  expect(fitColumnWidths([5, 10], 40)).toEqual([5, 10])
+  expect(fitColumnWidths([6, 80, 80], 60)).toEqual([6, 27, 27])
+  const text = '화면마다 기존 방식을 유지합니다. 목록은 @Inject restClient, 상세는 @Prop restClient 를 씁니다.'
+  const lines = wrapToWidth(text, 20)
+  expect(lines.every(l => cellWidth(l) <= 20)).toBe(true)
+  expect(lines.join(' ').replace(/\s+/g, ' ')).toBe(text)
+  expect(wrapToWidth('abcdefghij', 4)).toEqual(['abcd', 'efgh', 'ij'])
 })

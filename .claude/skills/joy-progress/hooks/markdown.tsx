@@ -1,7 +1,7 @@
 // 가벼운 마크다운 그리기: 헤딩·목록·표·코드 블록·인용·가로줄과 굵게·코드·링크만 다룬다.
 // 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
-import { Table } from './table'
-import type { Col, Ui } from './table'
+import { Table, cellWidth, multiLine, wideCount } from './table'
+import type { Cell, Col, Ui } from './table'
 
 export type Inline = { text: string; bold?: boolean; code?: boolean; href?: string }
 
@@ -247,6 +247,62 @@ export function clipBlocks(blocks: Block[], maxLines: number): { shown: Block[];
   return { shown, more }
 }
 
+/** 글을 표시 폭 w 안의 줄들로 나눈다. 공백에서 먼저 끊고, 한 낱말이 w 보다 길면 글자 단위로 끊는다. */
+export function wrapToWidth(text: string, w: number): string[] {
+  const out: string[] = []
+  for (const para of text.split('\n')) {
+    let line = ''
+    for (const word of para.split(/(\s+)/)) {
+      if (!word) continue
+      if (cellWidth(line + word) <= w) {
+        line += word
+        continue
+      }
+      if (line.trim()) out.push(line.trimEnd())
+      line = ''
+      let rest = word.trimStart()
+      while (cellWidth(rest) > w) {
+        let cut = ''
+        for (const ch of rest) {
+          if (cellWidth(cut + ch) > w) break
+          cut += ch
+        }
+        out.push(cut)
+        rest = rest.slice(cut.length)
+      }
+      line = rest
+    }
+    out.push(line.trimEnd())
+  }
+  return out.length > 0 ? out : ['']
+}
+
+/**
+ * 열마다 내용 폭(natural)을 room 안에 나눠 준다: 좁은 열은 내용 폭 그대로, 남는 폭은 넓은 열들이 고르게 나눈다.
+ * 다 들어가면 내용 폭 그대로.
+ */
+export function fitColumnWidths(natural: number[], room: number): number[] {
+  if (natural.reduce((a, w) => a + w, 0) <= room) return natural
+  const widths = natural.map(() => 0)
+  let left = natural.map((_, i) => i)
+  let rest = room
+  for (;;) {
+    const share = Math.floor(rest / Math.max(1, left.length))
+    const fits = left.filter(i => (natural[i] ?? 0) <= share)
+    if (fits.length === 0) {
+      left.forEach(i => (widths[i] = share))
+      break
+    }
+    for (const i of fits) {
+      widths[i] = natural[i] ?? 0
+      rest -= natural[i] ?? 0
+    }
+    left = left.filter(i => !fits.includes(i))
+    if (left.length === 0) break
+  }
+  return widths
+}
+
 function InlineText({ ui, text, color, bold }: { ui: Ui; text: string; color?: string; bold?: boolean }) {
   const { Text, Link } = ui
   const segs = parseInline(text)
@@ -325,26 +381,27 @@ export function Markdown({ ui, text, width = 80, maxLines = 2000, more = 0 }: { 
             </Box>
           )
         const n = Math.max(b.header.length, ...b.rows.map(r => r.length))
-        const cols: Col[] = Array.from({ length: n }, (_, c) => {
-          const w = Math.max(plain(b.header[c] ?? '').length, ...b.rows.map(r => plain(r[c] ?? '').length))
-          return { title: plain(b.header[c] ?? ''), width: Math.max(4, Math.min(40, w)), min: 4 }
-        })
-        // 열을 다 넣기에 폭이 모자라면 칸이 잘리지 않게 행마다 세로로(첫 칸 굵게, 나머지는 '머리: 값')
-        const need = cols.reduce((a, c) => a + c.width, 0) + (n - 1) * 3
-        if (need > width)
+        const titles = Array.from({ length: n }, (_, c) => plain(b.header[c] ?? ''))
+        const natural = titles.map((t, c) => Math.max(cellWidth(t), ...b.rows.map(r => cellWidth(plain(r[c] ?? '')))))
+        // 칸은 자르지 않는다: 폭이 모자라면 칸 안에서 줄을 바꾸고, 열이 너무 좁아지면 행마다 세로로(첫 칸 굵게, 나머지는 '머리: 값')
+        const slack = b.rows.reduce((m, r) => Math.max(m, wideCount(r.map(t => ({ text: plain(t) })))), 0)
+        const widths = fitColumnWidths(natural, width - (n - 1) * 3 - slack)
+        if (widths.some(w => w < 8))
           return (
             <Box key={key} flexDirection="column" gap={1}>
               {b.rows.map((r, ri) => (
                 <Box key={String(ri)} flexDirection="column">
                   <InlineText ui={ui} text={r[0] ?? ''} bold />
-                  {cols.slice(1).map((c, ci) => (
-                    <InlineText key={String(ci)} ui={ui} text={`${c.title}: ${r[ci + 1] ?? ''}`} color="subtle" />
+                  {titles.slice(1).map((t, ci) => (
+                    <InlineText key={String(ci)} ui={ui} text={`${t}: ${r[ci + 1] ?? ''}`} color="subtle" />
                   ))}
                 </Box>
               ))}
             </Box>
           )
-        return <Table key={key} ui={ui} cols={cols} avail={Math.max(20, width)} rows={b.rows.map(r => cols.map((_, c) => ({ text: plain(r[c] ?? '') })))} />
+        const cols: Col[] = titles.map((t, c) => ({ title: t, width: widths[c] ?? 4, min: widths[c] ?? 4, max: widths[c] ?? 4 }))
+        const rows: Cell[][] = b.rows.map(r => cols.map((col, c) => multiLine(wrapToWidth(plain(r[c] ?? ''), col.width).map(l => [{ text: l }]))))
+        return <Table key={key} ui={ui} cols={cols} avail={Math.max(20, width)} rows={rows} />
       })}
       {hidden > 0 && <Text color="inactive">{`… ${hidden}줄 더 (ctrl+o)`}</Text>}
     </Box>
