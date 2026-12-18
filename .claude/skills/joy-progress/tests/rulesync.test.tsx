@@ -36,6 +36,8 @@ test('확인 결과·명령 판별', async () => {
   expect(ruleSyncCommandOf('python3 .ai-agent-common/skills/rule-sync/feedback.py table')).toBe('table')
   expect(ruleSyncCommandOf('python3 .ai-agent-common/skills/magazine-rule-sync/feedback.py pending')).toBe('pending')
   expect(ruleSyncCommandOf('python3 feedback.py resolve F1 작업방식')).toBe(null)
+  // 이어 실행하면 승인 전에 볼 대응표를 고른다
+  expect(ruleSyncCommandOf('python3 .ai-agent-common/skills/rule-sync/feedback.py pending && python3 .ai-agent-common/skills/rule-sync/feedback.py table')).toBe('table')
 })
 
 test('답변 본문 속 대응표는 rule-sync 대응표 카드로', async () => {

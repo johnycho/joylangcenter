@@ -73,10 +73,13 @@ export function parseRuleSyncCheck(text: string, isErrored: boolean): { ok: bool
   return { ok: !isErrored && reasons.length === 0, reasons, summary }
 }
 
-/** feedback.py 실행 명령이면 그 하위 명령(table·pending·check·status) */
+/**
+ * feedback.py 실행 명령이면 그 하위 명령(table·pending·check·status). 한 줄에 여럿을 이어 실행했으면
+ * 승인 전에 봐야 할 대응표(table)를 먼저, 그다음 check·pending·status 순으로 고른다.
+ */
 export function ruleSyncCommandOf(command: string): RuleSyncKind | null {
-  const m = command.match(/rule-sync\/feedback\.py['"]?\s+(table|pending|check|status)\b/)
-  return (m?.[1] as RuleSyncKind | undefined) ?? null
+  const found = [...command.matchAll(/rule-sync\/feedback\.py['"]?\s+(table|pending|check|status)\b/g)].map(m => m[1] as RuleSyncKind)
+  return (['table', 'check', 'pending', 'status'] as const).find(k => found.includes(k)) ?? null
 }
 
 /** 대응표 행을 건마다 세로로 쌓아 그린다(머리 `F0165 · 피드백아님`, 메시지·근거 전문). */
@@ -100,7 +103,10 @@ export function LedgerRows({ ui, rows, width = 80 }: { ui: Ui; rows: LedgerRow[]
 }
 
 /** feedback.py 실행 결과 카드 */
-export function RuleSyncCard({ ui, kind, output, isErrored, width = 80 }: { ui: Ui; kind: RuleSyncKind; output: string; isErrored: boolean; width?: number }) {
+/** 대응표 카드에 함께 보일 바뀐 파일(승인 도장이 파일 상태도 남기므로 승인 대상이다) */
+export type ChangedPath = { path: string; status: string }
+
+export function RuleSyncCard({ ui, kind, output, isErrored, width = 80, files = [] }: { ui: Ui; kind: RuleSyncKind; output: string; isErrored: boolean; width?: number; files?: ChangedPath[] }) {
   const { Box, Text } = ui
   const inner = width - 4
   const frame = (title: string, color: string, body: RenderChildren) => (
@@ -113,7 +119,7 @@ export function RuleSyncCard({ ui, kind, output, isErrored, width = 80 }: { ui: 
     const rows = parseLedgerTable(output)
     const notes = output.split('\n').filter(l => l.trim() && !/^\s*\|/.test(l)).map(l => l.trim())
     return frame(
-      `✍️ rule-sync 대응표 · ${rows.length}건`,
+      `✍️ rule-sync 대응표 · 처리 결과 ${rows.length}건${files.length > 0 ? ` · 바뀐 파일 ${files.length}개` : ''}`,
       'claude',
       <Box flexDirection="column" gap={1}>
         {notes.map(n => (
@@ -122,6 +128,14 @@ export function RuleSyncCard({ ui, kind, output, isErrored, width = 80 }: { ui: 
           </Text>
         ))}
         {rows.length > 0 && <LedgerRows ui={ui} rows={rows} width={inner} />}
+        {files.length > 0 && (
+          <Box flexDirection="column">
+            <Text color="subtle">바뀐 파일(승인하면 지금 상태로 도장을 찍습니다)</Text>
+            {files.map(f => (
+              <Text key={f.path} wrap="truncate-end">{`  ${f.status} ${f.path}`}</Text>
+            ))}
+          </Box>
+        )}
       </Box>,
     )
   }
