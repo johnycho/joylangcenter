@@ -152,7 +152,35 @@ function sentencesOf(text: string): string[] {
     .map(t => (/[?？]\s*$/.test(t) ? `**${t}**` : t))
 }
 
-/** 꼬리표 없는 한 덩어리를 마크다운 줄로: 번호 목록이 있으면 목록, 없으면 문장마다 한 줄. */
+/** 괄호 밖의 쉼표로 나눈다 */
+function splitTopLevel(text: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let cur = ''
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] ?? ''
+    if ('(（[「'.includes(ch)) depth++
+    if (')）]」'.includes(ch)) depth = Math.max(0, depth - 1)
+    if (ch === ',' && depth === 0 && text[i + 1] === ' ') {
+      out.push(cur.trim())
+      cur = ''
+      i++
+      continue
+    }
+    cur += ch
+  }
+  if (cur.trim()) out.push(cur.trim())
+  return out
+}
+
+/** 긴 문장이 괄호 밖 쉼표로 셋 이상 이어지면 항목마다 한 줄로 */
+function itemsOf(sentence: string): string[] {
+  if (sentence.length <= LONG_LINE) return [sentence]
+  const parts = splitTopLevel(sentence)
+  return parts.length >= 3 ? parts : [sentence]
+}
+
+/** 꼬리표 없는 한 덩어리를 마크다운 줄로: 번호 목록이 있으면 목록, 없으면 문장마다 목록 한 줄(긴 나열 문장은 항목마다). */
 function blockOf(text: string, bullet: boolean): string[] {
   const e = splitEnum(text)
   if (e) {
@@ -171,7 +199,11 @@ function blockOf(text: string, bullet: boolean): string[] {
     return out
   }
   const ss = sentencesOf(text)
-  return bullet && ss.length > 1 ? ss.map(t => `- ${t}`) : ss
+  if (ss.length === 1 && itemsOf(ss[0] ?? '').length === 1) return ss
+  return ss.flatMap(t => {
+    const items = itemsOf(t)
+    return items.length === 1 ? [`- ${t}`] : [`- ${items[0]}`, ...items.slice(1).map(x => `- ${x}`)]
+  })
 }
 
 /**

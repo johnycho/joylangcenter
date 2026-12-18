@@ -63,3 +63,16 @@ test('표 칸은 자르지 않고 칸 폭 안에서 줄을 바꾼다', async () 
   expect(lines.join(' ').replace(/\s+/g, ' ')).toBe(text)
   expect(wrapToWidth('abcdefghij', 4)).toEqual(['abcd', 'efgh', 'ij'])
 })
+
+test('꼬리표 없는 여러 문장은 목록으로, 괄호 밖 쉼표로 길게 이어진 나열은 항목마다', async () => {
+  const t = 'Critical(비JSON 오류 본문은 남기지 않고 길이·형식만 기록, JSON 이면 그대로), Recommended(설정 주석과 Javadoc 문구 정리), 본문 상한 32KB→12KB, 마스킹 플래그 연동을 반영했습니다(변경: A·B, C). 테스트는 283 중 281 통과했고 커밋은 하지 않았습니다.'
+  expect(structureText(t)).toBe(
+    [
+      '- Critical(비JSON 오류 본문은 남기지 않고 길이·형식만 기록, JSON 이면 그대로)',
+      '- Recommended(설정 주석과 Javadoc 문구 정리)',
+      '- 본문 상한 32KB→12KB',
+      '- 마스킹 플래그 연동을 반영했습니다(변경: A·B, C).',
+      '- 테스트는 283 중 281 통과했고 커밋은 하지 않았습니다.',
+    ].join('\n'),
+  )
+})
