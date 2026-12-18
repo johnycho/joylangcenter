@@ -97,6 +97,114 @@ export function parseMarkdown(text: string): Block[] {
   return blocks
 }
 
+// ---------------------------------------------------------------- 긴 문단 정리
+
+/** 이 길이를 넘는 한 줄 문단만 정리한다 */
+const LONG_LINE = 120
+/** 문장 끝(한글·닫는 괄호·영숫자 뒤 마침표, 물음표) 뒤 공백 */
+const SENTENCE_END = /(?<=(?:[가-힣)a-zA-Z0-9][.。]|[?？]))\s+(?=\S)/g
+/** 문장 앞에 오는 `이름:` 꼬리표(한 일·확인 결과·남은 것 등) */
+const LABEL = /(?:^|(?<=[.。!?]\s+))([가-힣A-Za-z][가-힣A-Za-z0-9 ·/-]{0,50}):\s+/g
+/** 목록 번호: (1) · (1, 추천) · 1) · ① */
+const ENUM = /(?:^|(?<=\s))(?:\((\d{1,2})(?:,\s*([^)]{1,12}))?\)|(\d{1,2})\)|([①-⑳]))\s*/g
+
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+
+/** 글을 1부터 이어지는 번호 목록으로 나눈다. 번호가 2개 미만이거나 이어지지 않으면 null. */
+function splitEnum(text: string): { lead: string; items: string[]; tail: string } | null {
+  const hits: { at: number; end: number; n: number; tag: string }[] = []
+  for (const m of text.matchAll(ENUM)) {
+    const n = m[1] ? Number(m[1]) : m[3] ? Number(m[3]) : CIRCLED.indexOf(m[4] ?? '') + 1
+    if (n !== hits.length + 1) {
+      if (n === 1 && hits.length === 0) continue
+      if (hits.length >= 2) break
+      if (n !== 1) continue
+      hits.length = 0
+    }
+    hits.push({ at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, n, tag: m[2] ?? '' })
+  }
+  if (hits.length < 2) return null
+  const items = hits.map((h, i) => {
+    const raw = text.slice(h.end, hits[i + 1]?.at ?? text.length).trim().replace(/[,，]\s*$/, '').replace(/,?\s*(그리고|및)$/, '')
+    const tag = /추천|recommend/i.test(h.tag) || /^\(?recommended\)?/i.test(raw) ? '**(추천)** ' : h.tag ? `(${h.tag}) ` : ''
+    return tag + raw.replace(/^\(?recommended\)?\s*/i, '')
+  })
+  // 마지막 항목 끝의 물음 문장·뒤이은 문장은 목록 밖으로
+  let tail = ''
+  const last = items[items.length - 1] ?? ''
+  const cut = [...last.matchAll(SENTENCE_END)].find(m => /[?？]/.test(last.slice((m.index ?? 0) + m[0].length)))
+  if (cut) {
+    const at = (cut.index ?? 0) + cut[0].length
+    tail = last.slice(at).trim()
+    items[items.length - 1] = last.slice(0, at).trim()
+  }
+  return { lead: text.slice(0, hits[0]?.at ?? 0).trim(), items, tail }
+}
+
+/** 문장 단위로 나눈다. 물음표로 끝나는 문장은 굵게. */
+function sentencesOf(text: string): string[] {
+  return text
+    .split(SENTENCE_END)
+    .map(t => t.trim())
+    .filter(Boolean)
+    .map(t => (/[?？]\s*$/.test(t) ? `**${t}**` : t))
+}
+
+/** 꼬리표 없는 한 덩어리를 마크다운 줄로: 번호 목록이 있으면 목록, 없으면 문장마다 한 줄. */
+function blockOf(text: string, bullet: boolean): string[] {
+  const e = splitEnum(text)
+  if (e) {
+    const out: string[] = []
+    if (e.lead) out.push(...sentencesOf(e.lead).map(t => (bullet ? `- ${t}` : t)))
+    // 항목이 여러 문장이면 첫 문장만 항목 줄에, 나머지는 그 아래 한 단계 들여 쓴 목록으로
+    const pad = bullet ? '  ' : ''
+    e.items.forEach((it, i) => {
+      const [head = '', ...more] = sentencesOf(it)
+      out.push(`${pad}${i + 1}. ${head}`)
+      for (const m of more) out.push(`${pad}  - ${m}`)
+    })
+    if (e.tail) out.push(...sentencesOf(e.tail).map(t => (bullet ? `- ${t}` : t)))
+    return out
+  }
+  const ss = sentencesOf(text)
+  return bullet && ss.length > 1 ? ss.map(t => `- ${t}`) : ss
+}
+
+/**
+ * 한 줄로 길게 이어 쓴 문단(에이전트 질문·완료 보고)을 읽기 좋은 마크다운으로 바꾼다.
+ *
+ * <p>`한 일:`·`확인 결과:` 같은 꼬리표는 굵은 머리로, `(1) … (2) …`·`1) … 2) …` 는 번호 목록으로,
+ * 긴 문장 묶음은 문장마다 한 줄로 나누고 물음 문장은 굵게 한다. 이미 줄을 나눈 글·코드 블록·표·목록 줄은 그대로 둔다.
+ */
+export function structureText(text: string): string {
+  const out: string[] = []
+  let inCode = false
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    if (/^\s*```/.test(line)) inCode = !inCode
+    const plainLine = !inCode && !/^\s*(\||#|>|[-*+]\s|\d+[.)]\s|```)/.test(line)
+    if (!plainLine || line.trim().length <= LONG_LINE) {
+      out.push(line)
+      continue
+    }
+    const t = line.trim()
+    const labels = [...t.matchAll(LABEL)].filter(m => !/^(https?|IBS|payload)$/i.test(m[1] ?? ''))
+    if (labels.length === 0) {
+      out.push(...blockOf(t, false))
+      continue
+    }
+    const first = labels[0]?.index ?? 0
+    if (first > 0) out.push(...blockOf(t.slice(0, first).trim(), false))
+    labels.forEach((m, i) => {
+      const start = (m.index ?? 0) + m[0].length
+      const body = t.slice(start, labels[i + 1]?.index ?? t.length).trim()
+      if (out.length > 0) out.push('')
+      out.push(`**${(m[1] ?? '').trim()}**`)
+      out.push(...blockOf(body, true))
+    })
+  }
+  return out.join('\n')
+}
+
 /** 블록이 차지하는 대략의 줄 수(자르기 기준). */
 function linesOf(b: Block): number {
   if (b.kind === 'code') return b.lines.length

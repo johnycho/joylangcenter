@@ -1,0 +1,46 @@
+import { expect, test } from 'claude-code/testing'
+
+import { structureText } from '../hooks/markdown'
+
+// 한 줄로 길게 이어 쓴 질문·완료 보고를 꼬리표·번호 목록·문장 줄로 나눈다
+test('질문: 번호 선택지를 목록으로, 추천 표시, 물음 문장은 굵게', async () => {
+  const q =
+    '이 레포 테스트는 전부 JUnit 4 이고 build.gradle 에 useJUnitPlatform() 이 없어 JUnit 5 테스트는 실행되지 않습니다. 1) (Recommended) test 블록에 useJUnitPlatform() 을 넣고 vintage 엔진으로 함께 돌린다 2) 기존 레포 관례대로 JUnit 4 로 작성한다(한국어 메서드명). 어느 쪽으로 할까요? 참고: 구조는 명시 호출로 진행 중입니다.'
+  expect(structureText(q)).toBe(
+    [
+      '이 레포 테스트는 전부 JUnit 4 이고 build.gradle 에 useJUnitPlatform() 이 없어 JUnit 5 테스트는 실행되지 않습니다.',
+      '1. **(추천)** test 블록에 useJUnitPlatform() 을 넣고 vintage 엔진으로 함께 돌린다',
+      '2. 기존 레포 관례대로 JUnit 4 로 작성한다(한국어 메서드명).',
+      '**어느 쪽으로 할까요?**',
+      '',
+      '**참고**',
+      '구조는 명시 호출로 진행 중입니다.',
+    ].join('\n'),
+  )
+})
+
+test('완료 보고: 꼬리표마다 굵은 머리, 문장은 목록, (1)(2) 는 번호 목록', async () => {
+  const r =
+    '한 일: 화면 3개에 분기를 넣었습니다. 공용 헬퍼와 spec 3개를 추가했습니다. 확인 결과: yarn test 통과, 확인 사항은 (1) 서버 키가 꺼져 있으면 404, (2) 품목도 끝까지 순회, (3) 전체일 때는 palletId 를 보내지 않음. 남은 것: 커밋·리뷰와 stg 실기기 확인이 필요합니다.'
+  expect(structureText(r)).toBe(
+    [
+      '**한 일**',
+      '- 화면 3개에 분기를 넣었습니다.',
+      '- 공용 헬퍼와 spec 3개를 추가했습니다.',
+      '',
+      '**확인 결과**',
+      '- yarn test 통과, 확인 사항은',
+      '  1. 서버 키가 꺼져 있으면 404',
+      '  2. 품목도 끝까지 순회',
+      '  3. 전체일 때는 palletId 를 보내지 않음.',
+      '',
+      '**남은 것**',
+      '커밋·리뷰와 stg 실기기 확인이 필요합니다.',
+    ].join('\n'),
+  )
+})
+
+test('짧은 줄·목록·코드·표는 그대로', async () => {
+  const t = ['짧은 줄: 그대로', '- 목록: ' + 'x'.repeat(130), '```', 'a: ' + 'y'.repeat(130), '```', '| a | b |'].join('\n')
+  expect(structureText(t)).toBe(t)
+})

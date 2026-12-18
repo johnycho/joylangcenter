@@ -1,5 +1,5 @@
 // 받은 메시지·하위 에이전트 결과 카드: 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
-import { Markdown } from './markdown'
+import { Markdown, structureText } from './markdown'
 import type { Ui } from './table'
 
 /** 리뷰·분석 형식이 아닌 하위 에이전트 결과를 카드로 그릴 만큼 줄인 것. */
@@ -61,7 +61,7 @@ export function IncomingCard({ ui, icon, from, text, more = 0, width = 80 }: { u
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1} marginTop={1}>
       <Text bold color="claude">{`${icon} ${from}`}</Text>
-      <Markdown ui={ui} text={text} width={width - 4} maxLines={BODY_LINES} more={more} />
+      <Markdown ui={ui} text={structureText(text)} width={width - 4} maxLines={BODY_LINES} more={more} />
     </Box>
   )
 }
@@ -88,7 +88,7 @@ export function AgentResultCard({ ui, r, width = 80, ticketHref }: { ui: Ui; r: 
         <Text color="subtle" wrap="wrap">{`· ${r.type}${r.description ? ` · ${r.description}` : ''}`}</Text>
       </Box>
       {r.body ? (
-        <Markdown ui={ui} text={r.body} width={width - 4} />
+        <Markdown ui={ui} text={structureText(r.body)} width={width - 4} />
       ) : (
         <Box flexDirection="column">
           {r.headings.map(heading => (
