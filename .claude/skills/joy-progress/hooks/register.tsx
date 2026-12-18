@@ -15,7 +15,7 @@ import { isPrintedOutput, runStatus } from './status-command'
 import { AnswerDraftCard, BlockedCard, DraftCard, addDraft, bashDrafts, blockedReason, callNeedsCard, draftsFromText, draftsFromToolCall, inputDraft, parseAnswerDrafts } from './drafts'
 import type { DraftDoc } from './drafts'
 import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFindings, parseIncoming } from './messages'
-import { BoardHeader, buttonsWidth, collapseHint, refreshToast } from './header'
+import { BoardHeader, buttonsWidth, collapseHint } from './header'
 import { EMPTY, Table, cellWidth, fitBoxWidth } from './table'
 import type { Cell, Col, Part, Ui } from './table'
 
@@ -198,7 +198,7 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame }: { ui: Ui; s:
   // 넓은 화면에서는 내용(표·머리글) 폭에서 멈추고, 좁으면 화면 폭에 맞춘다. 범례·경고 줄은 그 폭 안에서 줄바꿈한다
   const outer = fitBoxWidth(avail, [{ cols: COLS, rows }], [cellWidth(title) + buttonsWidth(Boolean(onClose)) + 1])
   return (
-    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingX={1} width={outer}>
+    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingLeft={1} width={outer}>
       <BoardHeader ui={ui} title={title} onRefresh={onRefresh} onClose={onClose} busy={busy} frame={frame} />
       {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} />}
       {rows.length > 0 && (
@@ -279,17 +279,14 @@ export function trendIssueMarkdown(text: string): { title: string; body: string 
 async function manualRefresh($: EngineInterface): Promise<void> {
   if (await read($, refreshBusy)) return
   await update($, refreshBusy, () => true)
-  let error: unknown
+  // 결과 알림은 띄우지 않는다(표가 다시 그려진다)
   try {
     await refresh($)
-    const s = await read($, joy)
-    if (s?.error) throw new Error(s.error.split('\n')[0])
-  } catch (err) {
-    error = err ?? 'unknown'
+  } catch {
+    // 읽지 못하면 이전 표를 그대로 둔다
   } finally {
     await update($, refreshBusy, () => false)
   }
-  void $.ui.toast(refreshToast(error))
 }
 
 /** 이 세션이 이 mod 가 동작할 세션인지(session.start 가 정한다) */
@@ -444,7 +441,7 @@ export const register: Register = on => {
           </Text>
         )}
         {show && !s && (
-          <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} width={fitBoxWidth(Math.max(40, e.props.bodyColumns), [], [cellWidth('🤖 joy-bot 자동화') + buttonsWidth(true) + 1])}>
+          <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingLeft={1} width={fitBoxWidth(Math.max(40, e.props.bodyColumns), [], [cellWidth('🤖 joy-bot 자동화') + buttonsWidth(true) + 1])}>
             <BoardHeader ui={ui} title="🤖 joy-bot 자동화" onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={frame} onClose={() => void update($, pin, () => '')} />
             <Text color="subtle">읽는 중…</Text>
           </Box>

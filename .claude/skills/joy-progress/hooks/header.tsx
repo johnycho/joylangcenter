@@ -22,11 +22,6 @@ export function busyLabelOf(frame: number): string {
   return BUSY_FRAMES[Math.floor(frame / 4) % BUSY_FRAMES.length] ?? BUSY_LABEL
 }
 
-/** 새로고침 결과 안내 글(toast) */
-export function refreshToast(error: unknown): string {
-  return error === undefined ? '↻ 새로고침했습니다' : `⚠️ 새로고침 실패: ${String(error instanceof Error ? error.message : error).slice(0, 160)}`
-}
-
 /** 터미널 버튼은 `[ 이름 ]` 으로 그려 이름보다 네 칸 넓다. */
 const buttonWidth = (label: string) => textWidth(label) + 4
 
@@ -45,7 +40,7 @@ export function collapseHint(inner: number): string {
 }
 
 /**
- * 제목은 남는 폭에 맞춰 끝을 자르고, 버튼은 늘 첫 줄 오른쪽에 아이콘만으로 둔다.
+ * 제목은 남는 폭에 맞춰 끝을 자르고, 버튼은 늘 첫 줄 오른쪽 끝에 붙여 아이콘만으로 둔다(감싸는 상자는 오른쪽 안쪽 여백 없이 둔다).
  *
  * @param busy 새로고침이 도는 중이면 `[↻]` 를 모래시계로 바꿔 눌린 것을 보인다(버튼 폭은 그대로)
  * @param frame 모래시계를 뒤집는 데 쓰는 프레임 번호
@@ -59,7 +54,7 @@ export function BoardHeader({ ui, title, onRefresh, onClose, busy = false, frame
           {title}
         </Text>
       </Box>
-      <Box flexDirection="row" columnGap={1} flexShrink={0} width={buttonsWidth(Boolean(onClose))}>
+      <Box flexDirection="row" columnGap={1} flexShrink={0} justifyContent="flex-end" width={buttonsWidth(Boolean(onClose))}>
         <Button key="refresh" label={busy ? busyLabelOf(frame) : REFRESH_LABEL} hotkey="r" onPress={onRefresh} />
         {onClose && <Button key="close" label={CLOSE_LABEL} hotkey="x" onPress={onClose} />}
       </Box>

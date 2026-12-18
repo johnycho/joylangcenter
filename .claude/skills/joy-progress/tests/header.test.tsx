@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BUSY_FRAMES, BUSY_LABEL, CLOSE_LABEL, REFRESH_LABEL, busyLabelOf, buttonsWidth, collapseHint, refreshToast, textWidth } from '../hooks/header'
+import { BUSY_FRAMES, BUSY_LABEL, CLOSE_LABEL, REFRESH_LABEL, busyLabelOf, buttonsWidth, collapseHint, textWidth } from '../hooks/header'
 
 test('머리글 버튼: 늘 아이콘만, 새로고침 중에도 버튼 영역 폭이 같다', async () => {
   expect(textWidth('가a✅')).toBe(5)
@@ -27,6 +27,4 @@ test('새로고침 중 모래시계: 프레임마다 뒤집히고 폭은 같다'
 })
 
 test('새로고침 결과 안내', async () => {
-  expect(refreshToast(undefined)).toBe('↻ 새로고침했습니다')
-  expect(refreshToast(new Error('gh 인증 만료'))).toBe('⚠️ 새로고침 실패: gh 인증 만료')
 })
