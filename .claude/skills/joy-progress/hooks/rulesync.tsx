@@ -2,7 +2,8 @@
 import type { RenderChildren } from 'claude-code'
 
 import { Markdown } from './markdown'
-import type { Ui } from './table'
+import { Table, cellWidth } from './table'
+import type { Cell, Col, Ui } from './table'
 
 /** 대응표 한 행: 피드백 id·메시지·처리 종류·근거(반영 위치) */
 export type LedgerRow = { id: string; message: string; kind: string; note: string }
@@ -82,14 +83,14 @@ export function ruleSyncCommandOf(command: string): RuleSyncKind | null {
   return (['table', 'check', 'pending', 'status'] as const).find(k => found.includes(k)) ?? null
 }
 
-/** 대응표 행을 건마다 세로로 쌓아 그린다(머리 `F0165 · 피드백아님`, 메시지·근거 전문). */
+/** 대응표 행을 건마다 세로로 쌓아 그린다(머리 `F0165  피드백아님`, 메시지·근거 전문). */
 export function LedgerRows({ ui, rows, width = 80 }: { ui: Ui; rows: LedgerRow[]; width?: number }) {
   const { Box, Text } = ui
   return (
     <Box flexDirection="column" gap={1}>
       {rows.map((r, i) => (
         <Box key={`${r.id}-${String(i)}`} flexDirection="column">
-          <Text bold color="claude" wrap="wrap">{`${r.id}${r.kind ? ` · ${r.kind}` : ''}`}</Text>
+          <Text bold color="claude" wrap="wrap">{`${r.id}${r.kind ? `  ${r.kind}` : ''}`}</Text>
           {r.message && <Markdown ui={ui} text={r.message} width={width} />}
           {r.note && (
             <Text color="subtle" wrap="wrap">
@@ -102,8 +103,44 @@ export function LedgerRows({ ui, rows, width = 80 }: { ui: Ui; rows: LedgerRow[]
   )
 }
 
+/** 글을 폭 w 칸 안의 줄들로 나눈다(표 칸 안에서 줄바꿈해 다 보이게). */
+export function wrapCells(text: string, w: number): string[] {
+  const out: string[] = []
+  for (const para of text.split('\n')) {
+    let line = ''
+    for (const ch of para) {
+      if (cellWidth(line + ch) > w) {
+        out.push(line)
+        line = ''
+      }
+      line += ch
+    }
+    out.push(line)
+  }
+  return out.filter((l, i) => l.trim() || i === 0)
+}
+
+const LEDGER_COLS: Col[] = [
+  { title: 'id', width: 5 },
+  { title: '처리', width: 8 },
+  { title: '메시지', width: 40, max: 40 },
+  { title: '근거', width: 36, max: 36 },
+]
+const FILE_COLS: Col[] = [
+  { title: '상태', width: 4 },
+  { title: '파일', width: 40, max: 80 },
+]
+
+/** 원장 출력에서 대응표 앞의 미처리 목록(pending 을 이어 실행한 경우)과 나머지를 가른다 */
+function splitPending(output: string): { pending: string; rest: string } {
+  const lines = output.split('\n')
+  const at = lines.findIndex(l => /^\s*\|/.test(l) || /^승인 대기 중인/.test(l) || /^미처리 \d+건:/.test(l))
+  if (at <= 0) return { pending: '', rest: output }
+  return { pending: lines.slice(0, at).join('\n'), rest: lines.slice(at).join('\n') }
+}
+
 /** feedback.py 실행 결과 카드 */
-/** 대응표 카드에 함께 보일 바뀐 파일(승인 도장이 파일 상태도 남기므로 승인 대상이다) */
+/** 대응표 카드에 함께 보일 변경된 파일(승인 도장이 파일 상태도 남기므로 승인 대상이다) */
 export type ChangedPath = { path: string; status: string }
 
 export function RuleSyncCard({ ui, kind, output, isErrored, width = 80, files = [] }: { ui: Ui; kind: RuleSyncKind; output: string; isErrored: boolean; width?: number; files?: ChangedPath[] }) {
@@ -116,33 +153,63 @@ export function RuleSyncCard({ ui, kind, output, isErrored, width = 80, files = 
     </Box>
   )
   if (kind === 'table') {
-    const rows = parseLedgerTable(output)
-    const notes = output.split('\n').filter(l => l.trim() && !/^\s*\|/.test(l)).map(l => l.trim())
+    // pending 을 이어 실행했으면 미처리 목록과 대응표를 한 카드에 함께 보인다
+    const { pending, rest } = splitPending(output)
+    const items = parsePendingFeedback(pending)
+    const rows = parseLedgerTable(rest)
+    const notes = rest
+      .split('\n')
+      .map(l => l.trim())
+      .filter(l => l && !l.startsWith('|') && !/^승인 대기 중인 처리 결과 없음|^\d+건/.test(l))
+    const ledger: Cell[][] = rows.map(r => [
+      { text: r.id, bold: true, color: 'claude' },
+      { text: r.kind },
+      { lines: wrapCells(r.message, 40).map(t => [{ text: t }]) },
+      { lines: wrapCells(r.note, 36).map(t => [{ text: t, color: 'subtle' }]) },
+    ])
+    const fileRows: Cell[][] = files.map(f => [{ text: f.status, color: 'subtle' }, { text: f.path }])
+    const head = (text: string, color?: string) => (
+      <Text bold color={color}>
+        {text}
+      </Text>
+    )
     return frame(
-      `✍️ rule-sync 대응표 · 처리 결과 ${rows.length}건${files.length > 0 ? ` · 바뀐 파일 ${files.length}개` : ''}`,
+      '✍️ rule-sync 대응표',
       'claude',
       <Box flexDirection="column" gap={1}>
+        {pending.trim() && (
+          <Box flexDirection="column">
+            {head(items.length > 0 ? `💬 미처리 피드백 ${items.length}건` : '💬 미처리 피드백 없음', items.length > 0 ? 'warning' : 'success')}
+            {items.map(it => (
+              <Box key={it.id} flexDirection="column">
+                <Text color="claude" wrap="wrap">{`${it.id}  ${it.ts}${it.who ? `  ${it.who}` : ''}`}</Text>
+                <Markdown ui={ui} text={it.text} width={inner} />
+              </Box>
+            ))}
+          </Box>
+        )}
+        <Box flexDirection="column">
+          {head(rows.length > 0 ? `📋 처리 결과 ${rows.length}건` : '📋 승인 대기 처리 결과 없음')}
+          {rows.length > 0 && <Table ui={ui} avail={inner} cols={LEDGER_COLS} rows={ledger} />}
+        </Box>
+        {files.length > 0 && (
+          <Box flexDirection="column">
+            {head(`📝 변경된 파일 ${files.length}개 (승인하면 지금 상태로 도장을 찍습니다)`)}
+            <Table ui={ui} avail={inner} cols={FILE_COLS} rows={fileRows} />
+          </Box>
+        )}
         {notes.map(n => (
           <Text key={n} color="subtle" wrap="wrap">
             {n}
           </Text>
         ))}
-        {rows.length > 0 && <LedgerRows ui={ui} rows={rows} width={inner} />}
-        {files.length > 0 && (
-          <Box flexDirection="column">
-            <Text color="subtle">바뀐 파일(승인하면 지금 상태로 도장을 찍습니다)</Text>
-            {files.map(f => (
-              <Text key={f.path} wrap="truncate-end">{`  ${f.status} ${f.path}`}</Text>
-            ))}
-          </Box>
-        )}
       </Box>,
     )
   }
   if (kind === 'pending') {
     const items = parsePendingFeedback(output)
     return frame(
-      `💬 미처리 피드백 · ${items.length}건`,
+      `💬 미처리 피드백 ${items.length}건`,
       items.length > 0 ? 'warning' : 'success',
       items.length === 0 ? (
         <Text color="success">없음</Text>
@@ -150,7 +217,7 @@ export function RuleSyncCard({ ui, kind, output, isErrored, width = 80, files = 
         <Box flexDirection="column" gap={1}>
           {items.map(it => (
             <Box key={it.id} flexDirection="column">
-              <Text bold color="claude" wrap="wrap">{`${it.id} · ${it.ts}${it.who ? ` · ${it.who}` : ''}`}</Text>
+              <Text bold color="claude" wrap="wrap">{`${it.id}  ${it.ts}${it.who ? `  ${it.who}` : ''}`}</Text>
               <Markdown ui={ui} text={it.text} width={inner} />
             </Box>
           ))}
@@ -161,7 +228,7 @@ export function RuleSyncCard({ ui, kind, output, isErrored, width = 80, files = 
   if (kind === 'check') {
     const c = parseRuleSyncCheck(output, isErrored)
     return frame(
-      c.ok ? '✅ rule-sync 확인 통과' : `❌ rule-sync 확인 · 남은 이유 ${c.reasons.length}건`,
+      c.ok ? '✅ rule-sync 확인 통과' : `❌ rule-sync 확인 남은 이유 ${c.reasons.length}건`,
       c.ok ? 'success' : 'error',
       <Box flexDirection="column">
         {c.summary && (
