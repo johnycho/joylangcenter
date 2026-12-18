@@ -8,6 +8,7 @@
 //   - 작업용 경로의 초안(작업 지시서·커밋 메시지·Jira·Confluence·메시지·마크다운)을 실행 기록 아래 카드로
 //   - 받은 메시지(하위 에이전트·다른 세션)를 접힌 한 줄 대신 펼친 카드로, 리뷰 형식이 아닌 하위 에이전트 결과는 실행 기록 아래 카드로
 import { atom, read, update } from 'claude-code'
+import { CardRule } from './markdown'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { AgentResult, AutomationRow, JoyState, SpawnedAgent } from '../types'
@@ -200,8 +201,10 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame }: { ui: Ui; s:
   // 넓은 화면에서는 내용(표·머리글) 폭에서 멈추고, 좁으면 화면 폭에 맞춘다. 범례·경고 줄은 그 폭 안에서 줄바꿈한다
   const outer = fitBoxWidth(avail, [{ cols: COLS, rows }], [cellWidth(title) + buttonsWidth(Boolean(onClose)) + 1])
   return (
-    <Box flexDirection="column" gap={1} borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingLeft={1} width={outer}>
+    <Box flexDirection="column" borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingLeft={1} width={outer}>
       <BoardHeader ui={ui} title={title} onRefresh={onRefresh} onClose={onClose} busy={busy} frame={frame} />
+      <CardRule ui={ui} width={outer - 4} />
+      <Box flexDirection="column" gap={1}>
       {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} />}
       {rows.length > 0 && (
         <Text color="subtle" wrap="wrap">
@@ -213,6 +216,7 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame }: { ui: Ui; s:
           {w.text}
         </Text>
       ))}
+      </Box>
       {onClose && collapseHint(outer - 4) && <Text color="inactive">{collapseHint(outer - 4)}</Text>}
     </Box>
   )
@@ -449,6 +453,7 @@ export const register: Register = on => {
         {show && !s && (
           <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingLeft={1} width={fitBoxWidth(Math.max(40, e.props.bodyColumns), [], [cellWidth('🤖 joy-bot 자동화') + buttonsWidth(true) + 1])}>
             <BoardHeader ui={ui} title="🤖 joy-bot 자동화" onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={frame} onClose={() => void update($, pin, () => '')} />
+            <CardRule ui={ui} width={36} />
             <Text color="subtle">읽는 중…</Text>
           </Box>
         )}
