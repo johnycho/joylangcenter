@@ -52,3 +52,11 @@ test('상자 폭: 넓은 화면에서는 내용 폭에서 멈추고 좁은 화�
   // 함께 보이는 한 줄 글이 더 길면 그 폭까지 넓힌다
   expect(fitBoxWidth(300, [{ cols, rows }], [90])).toBe(94)
 })
+
+test('max 를 주지 않은 열은 60칸을 넘는 내용도 화면이 넓으면 다 보인다', async () => {
+  const long = 'x'.repeat(90)
+  const cols = measureColumns([{ title: '칸', width: 4 }], [[{ text: long }]])
+  expect(cols[0]?.width).toBe(90)
+  expect(fitBoxWidth(200, [{ cols: [{ title: '칸', width: 4 }], rows: [[{ text: long }]] }])).toBe(94)
+  expect(fitBoxWidth(60, [{ cols: [{ title: '칸', width: 4 }], rows: [[{ text: long }]] }])).toBe(60)
+})

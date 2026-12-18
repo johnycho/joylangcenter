@@ -12,7 +12,8 @@ export type Cell = Part | { parts: Part[] } | { lines: Part[][] }
 export type Col = { title: string; width: number; min?: number; max?: number; drop?: number }
 
 const GAP_MIN = 1
-const MAX_DEFAULT = 60
+/** 열에 max 를 따로 주지 않으면 내용 폭만큼 넓힌다(화면이 모자랄 때만 layoutColumns 가 줄인다) */
+const MAX_DEFAULT = Number.POSITIVE_INFINITY
 
 /** 글자 폭: 한글·한자·그림 문자는 두 칸. */
 export function cellWidth(s: string): number {
