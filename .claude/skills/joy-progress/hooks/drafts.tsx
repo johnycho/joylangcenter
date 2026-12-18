@@ -235,12 +235,12 @@ export function DraftCard({ ui, d, width = 80 }: { ui: Ui; d: Omit<DraftDoc, 'to
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={d.missing ? 'inactive' : 'claude'} paddingX={1} marginTop={1}>
       <Text bold>{`${d.icon} ${[d.label, d.file].filter(Boolean).join('  ')}`}</Text>
+      <CardRule ui={ui} width={width - 4} />
       {d.title && (
         <Text bold wrap="wrap">
           {d.title}
         </Text>
       )}
-      <CardRule ui={ui} width={width - 4} />
       {d.missing ? (
         <Text color="subtle" wrap="wrap">{`파일을 읽지 못했습니다: ${d.path}`}</Text>
       ) : (
