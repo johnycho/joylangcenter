@@ -37,7 +37,7 @@ export function statusUsage(name: string, what: string): string {
     `| \`/${name}\` | 출력·고정 중 고르는 선택지(닫으면 대화창에 출력): ${what} |`,
     `| \`/${name} --pin\` | 입력창 위에 고정 (계속 보이고 자동 갱신) |`,
     `| \`/${name} --off\` | 고정 해제 |`,
-    `| \`/${name} --help\` | 이 사용 방법 |`,
+    `| \`/${name} --help\` | 사용 방법 |`,
   ].join('\n')
 }
 
