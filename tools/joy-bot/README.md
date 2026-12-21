@@ -60,7 +60,7 @@
 - 세 자동화 모두 Home Chat에서 실행되고 실제 작업은 워커가 합니다. Home Chat에는 워커의 결과 보고(`worker_done`)만 쌓이고, 작업 과정은 워커 대화에 따로 남습니다.
 
 - 검색 리포트가 실패하면 `state/seo-failed`가 남고, 지우기 전까지 다음 주 실행은 건너뜁니다. 네이버가 캡차·새 기기 인증을 요구하면 ego-browser에서 직접 로그인해 주세요.
-- 매거진이 실패하면 `state/trend-failed`가 남고, 지우기 전까지 다음 주 실행은 건너뜁니다.
+- 매거진이 실패하면 `state/trend-failed`에 사유를 남기지만 다음 주 실행은 계속합니다. 발행이 확인되면 이전 실패 기록을 지웁니다.
 - 실패하면 `state/failed`가 남고, 지우기 전까지 다음 실행은 건너뜁니다. 원인 확인 후 `rm ~/.orca/bots/joy-bot/state/failed`.
 - Home 대화에 `/clear`를 자동화로 보내지 않습니다. 응답이 없어 이후 실행이 모두 막힙니다.
 - precheck는 예약 실행에만 적용됩니다. Orca의 Run now는 precheck를 건너뜁니다.
