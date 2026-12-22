@@ -3,6 +3,11 @@
 무인 실행이다. 사람에게 묻지 말고 아래 규칙으로 끝까지 진행한 뒤 `worker_done`으로 보고한다.
 상태 폴더: `/Users/hyeonjun.cho/.orca/bots/joy-bot/state` (이하 STATE)
 
+## 0. 잠금 등록 (다른 작업 전에 한 번만)
+
+- `/Users/hyeonjun.cho/.orca/bots/joy-bot/precheck.sh claim`을 단독 실행하고 출력된 세대 ID를 보관한다. 이후 명령의 `<ID>`에는 이 값을 그대로 넣는다. 셸이 바뀌어도 같은 에이전트에서 실행한다.
+- 모든 잠금 명령은 종료 코드 0일 때만 다음 단계로 넘어간다. 오류가 나면 즉시 중단하고 worker_done으로만 보고한다. 재등록, 상태 파일 직접 변경, 알림, 4번 실패 처리를 하지 않는다.
+
 ## 1. 시작 확인 (하나라도 걸리면 아무것도 바꾸지 말고 4번 실패 처리)
 
 - 작업 위치는 `/Users/hyeonjun.cho/Documents/joylangcenter`, 브랜치는 `main`.
@@ -23,14 +28,14 @@
 - 커밋 메시지는 기존 형식: 1건이면 `신규 게시글: <제목>`, 여러 건이면 `신규 게시글 N개 추가: <제목1> + <제목2>`.
 - `git push origin main` (force 금지).
 - 성공·실패와 관계없이 마지막에 `gh auth switch --hostname github.com --user johny-cho`로 되돌린다.
-- push가 성공하면 이번에 반영한 글 중 가장 늦은 pubDate(epoch 초)를 `STATE/last-handled`에 쓴다. 새 글이 없었으면(모두 이미 있던 글) RSS 최신 pubDate를 쓴다.
-- `STATE/running.lock`을 지운다.
+- push가 성공하면 이번에 반영한 글 중 가장 늦은 pubDate(epoch 초)로 `/Users/hyeonjun.cho/.orca/bots/joy-bot/precheck.sh record <ID> <epoch>`를 실행한다. 모두 이미 있던 글이면 RSS 최신 pubDate로 실행한다.
+- 아래 Slack 알림 단계가 끝나면(전송 실패·생략 포함) `/Users/hyeonjun.cho/.orca/bots/joy-bot/precheck.sh finish <ID>`를 실행하고 worker_done으로 보고한다.
 
 ## 4. 실패 처리
 
-- 무엇이 왜 실패했는지 한두 줄을 `STATE/failed`에 쓰고 `STATE/running.lock`을 지운다. 재시도하지 않는다.
 - 작업 폴더에 남은 미커밋 변경은 지우지 말고 그대로 둔다(사람이 확인).
 - gh 계정은 `johny-cho`로 되돌린다.
+- `/Users/hyeonjun.cho/.orca/bots/joy-bot/precheck.sh fail <ID> "<실패 사유 한두 줄>"`로 실패를 기록하고 잠금을 닫는다. 성공한 경우에만 아래 실패 알림을 한 번 보낸다. 재시도하지 않는다.
 
 ## 금지
 

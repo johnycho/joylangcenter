@@ -23,6 +23,7 @@
 | `SOUL.md` | 봇의 역할과 허용 범위 |
 | `worker-spec.md` | 워커 지침(게시글 작성 → 커밋·push → 알림) |
 | `precheck.sh` | 예약 실행 전 셸 확인. 새 글이 없거나 실행 중·실패 상태면 건너뜀 |
+| `blog_lock.py` | precheck.sh가 원본 경로에서 불러오는 블로그 잠금 관리 코드. 별도 링크 불필요 |
 | `notify.py` | Slack 알림. 배포가 끝나 글 페이지·대표 이미지가 열릴 때까지 최대 10분 기다린 뒤 링크 미리보기(unfurl)와 함께 보냄 |
 | `trend-spec.md` | 주간 매거진 실행 지침. 조사 규칙·출처·JSON 형식은 [`slp-trend` 스킬](../../.ai-agent-common/skills/slp-trend/SKILL.md) |
 | `trend-notify.py` | 매거진 JSON을 Block Kit으로 꾸며 케이스 스터디 채널(`C0B8ZBL82H4`)에 게시하고 `state/trend-history.jsonl`에 호수·주제 기록. `--dry-run`은 전송 없이 블록 출력 |
@@ -33,6 +34,16 @@
 | `automations/` | 세 자동화의 주기·precheck·프롬프트 원문과 재등록 명령 |
 
 레포에 넣지 않는 것: `state/`(실행 기록), `MEMORY.md`·`memory/`(봇이 직접 갱신), `AGENTS.md`·`CLAUDE.md`·`bot.json`(Orca가 덮어씀).
+
+## 네이버 블로그 잠금
+
+예약 검사와 워커 명령은 `state/blog.guard`에서 순서대로 실행합니다. 새 글이 있으면 `running.lock`에 무작위 세대 ID를 남깁니다. 워커는 `precheck.sh claim`으로 부모 claude 또는 codex 프로세스의 PID와 시작 시각을 등록합니다. 등록 전 9분이 지나거나 등록한 프로세스가 종료되면 다음 검사에서 잠금을 `blog-last.lock`으로 옮기고 RSS를 다시 확인합니다. 프로세스가 살아 있거나 조회에 실패하면 잠금을 유지합니다.
+
+같은 프로세스와 세대만 `record`로 처리 시각을 한 번 갱신하고 알림 후 `finish`로 종료하거나, `fail`로 실패를 남기고 종료할 수 있습니다. 실패 기록과 기존 전송 영수증은 자동으로 지우지 않습니다. 과거 숫자 잠금은 잠금 이후의 `blog-before.json`, 처리 시각 증가와 해당 글의 성공 영수증이 모두 확인돼야 복구합니다. 증거가 부족하면 수동 확인이 필요합니다.
+
+격리 테스트는 저장소 루트에서 `/usr/bin/python3 tools/joy-bot/test_blog_lock.py`로 실행합니다.
+
+`automations/naver-sync.prompt.txt`는 등록용 사본입니다. 기존 Home 프롬프트에 잠금을 직접 지우는 지시가 남아 있다면 원본과 대체 예약 모두에서 해당 지시를 교체해야 합니다. 링크된 워커 지침만 바꿔도 등록된 Home 프롬프트는 그대로입니다.
 
 ## 복구 (새 맥 등)
 
