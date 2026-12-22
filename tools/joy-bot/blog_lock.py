@@ -4,9 +4,11 @@ import json
 import os
 import re
 import secrets
+import select
 import subprocess
 import sys
 import time
+from contextlib import closing, contextmanager
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -121,11 +123,90 @@ def check():
     return 0
 
 
+@contextmanager
+def guarded():
+    # 교체되는 running.lock과 별개로 같은 inode에서만 경합한다.
+    with (STATE / "blog.guard").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        yield
+
+
+def start_watcher(generation):
+    if not hasattr(select, "kqueue"):
+        return
+    try:
+        subprocess.Popen(
+            [sys.executable, __file__, "--watch", generation],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            close_fds=True, start_new_session=True)
+    except OSError:
+        # 감시자를 실행하지 못해도 다음 예약 검사가 회수한다.
+        pass
+
+
+def watch(generation):
+    # record도 파일을 교체하므로 디렉터리 변경 때마다 현재 세대를 확인한다.
+    directory = os.open(STATE, os.O_RDONLY)
+    try:
+        with closing(select.kqueue()) as queue:
+            queue.control([select.kevent(
+                directory, filter=select.KQ_FILTER_VNODE,
+                flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
+                fflags=select.KQ_NOTE_WRITE)], 0, 0)
+            wait_for_exit(queue, generation)
+    finally:
+        os.close(directory)
+
+
+def register_owner(queue, owner):
+    try:
+        queue.control([select.kevent(
+            owner["pid"], filter=select.KQ_FILTER_PROC,
+            flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+            fflags=select.KQ_NOTE_EXIT)], 0, 0)
+        registered = True
+    except ProcessLookupError:
+        registered = False
+    # 등록 직전 종료와 PID 재사용을 확인한다. 조회 실패 시 예약 검사에 맡긴다.
+    if not alive(owner):
+        close()
+        return False
+    return registered
+
+
+def wait_for_exit(queue, generation):
+    owner = None
+    exited = False
+    while True:
+        with guarded():
+            if not LOCK.exists():
+                return
+            current = json.loads(LOCK.read_text())
+            if not isinstance(current, dict) or current.get("generation") != generation:
+                return
+            if owner is None:
+                owner = current["owner"]
+                if not owner or not register_owner(queue, owner):
+                    return
+            elif current.get("owner") != owner:
+                return
+            elif exited:
+                close()
+                return
+
+        # 대기 중에는 guard를 점유하지 않는다.
+        event, = queue.control(None, 1)
+        if event.flags & select.KQ_EV_ERROR:
+            return
+        exited = event.filter == select.KQ_FILTER_PROC and bool(event.fflags & select.KQ_NOTE_EXIT)
+
+
 def worker(args):
     lock = json.loads(LOCK.read_text())
     if args == ["claim"] and lock["owner"] is None and not FAILED.exists():
         lock["owner"] = agent()
         write(LOCK, json.dumps(lock))
+        start_watcher(lock["generation"])
         print(lock["generation"])
         return 0
     if len(args) < 2 or args[1] != lock["generation"] or lock["owner"] != agent():
@@ -149,9 +230,10 @@ def worker(args):
 
 def main():
     STATE.mkdir(parents=True, exist_ok=True)
-    # 교체되는 running.lock과 별개로 같은 inode에서만 경합한다.
-    with (STATE / "blog.guard").open("a") as guard:
-        fcntl.flock(guard, fcntl.LOCK_EX)
+    if len(sys.argv) == 3 and sys.argv[1] == "--watch":
+        watch(sys.argv[2])
+        return 0
+    with guarded():
         return worker(sys.argv[1:]) if sys.argv[1:] else check()
 
 
