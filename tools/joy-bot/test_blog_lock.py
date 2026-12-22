@@ -1,6 +1,8 @@
 """임시 HOME과 합성 프로세스 목록·RSS로 실제 링크 진입점을 검사한다."""
+import fcntl
 import json
 import os
+import select
 import subprocess
 import tempfile
 import time
@@ -28,6 +30,15 @@ echo '<item><pubDate>Thu, 01 Jan 1970 00:01:40 +0000</pubDate></item>'
         ps = home / "ps"
         ps.write_text("""#!/bin/sh
 [ "$MODE" != error ] || exit 1
+if [ -n "$OWNER" ]; then
+    echo "$PPID $OWNER S Mon Feb 1 12:00:00 2021 python3"
+    if kill -0 "$OWNER" 2>/dev/null; then
+        echo "$OWNER 1 S Mon Feb 1 12:00:00 2021 /bin/codex"
+    fi
+    echo "$PPID" >> "$HOME/queries"
+    if [ "$MODE" = watch_error ] && [ "$(wc -l < "$HOME/queries")" -gt 1 ]; then exit 1; fi
+    exit 0
+fi
 echo "$PPID 900 S Mon Feb  1 12:00:00 2021 python3"
 echo "900 999999 S Mon Feb  1 12:00:00 2021 /bin/zsh"
 [ "$MODE" = dead ] || echo "999999 1 S Mon Feb  1 12:00:00 ${YEAR:-2021} /bin/codex"
@@ -93,6 +104,93 @@ echo "900 999999 S Mon Feb  1 12:00:00 2021 /bin/zsh"
         self.assertEqual(self.marker.read_text().strip(), "100")
         self.expect(4, "fail", key, "늦은 실패")
         self.assertFalse((self.state / "failed").exists())
+
+    def wait_until(self, condition):
+        deadline = time.monotonic() + 5
+        while not condition():
+            if time.monotonic() >= deadline:
+                self.fail(f"조건 대기 시간 초과: {condition}")
+            time.sleep(0.025)
+
+    def claim_sleep(self, **env):
+        self.expect(0)
+        owner = subprocess.Popen(["/bin/sleep", "60"])
+        self.addCleanup(owner.wait)
+        self.addCleanup(owner.kill)
+        self.env["OWNER"] = str(owner.pid)
+        key = self.expect(0, "claim", **env)
+        queries = Path(self.env["HOME"]) / "queries"
+        # 첫 조회는 claim, 두 번째는 NOTE_EXIT 등록 직후의 소유자 확인이다.
+        self.wait_until(lambda: len(queries.read_text().splitlines()) >= 2)
+        watcher = int(queries.read_text().splitlines()[1])
+        return owner, key, watcher
+
+    def wait_for_watcher_stop(self, watcher):
+        def stopped():
+            try:
+                os.kill(watcher, 0)
+            except ProcessLookupError:
+                return True
+            return False
+
+        self.wait_until(stopped)
+
+    @unittest.skipUnless(hasattr(select, "kqueue"), "kqueue 필요")
+    def test_watch_error_leaves_recovery_to_precheck(self):
+        owner, key, watcher = self.claim_sleep(MODE="watch_error")
+        self.wait_for_watcher_stop(watcher)
+        owner.kill()
+        owner.wait()
+        self.assertEqual(json.loads(self.lock.read_text())["generation"], key)
+        self.expect(0)
+        self.assertNotEqual(json.loads(self.lock.read_text())["generation"], key)
+
+    @unittest.skipUnless(hasattr(select, "kqueue"), "kqueue 필요")
+    def test_exit_racing_with_replacement(self):
+        owner, _, watcher = self.claim_sleep()
+        with (self.state / "blog.guard").open("a") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            owner.kill()
+            owner.wait()
+            replacement = dict(json.loads(self.lock.read_text()), generation="next")
+            self.lock.write_text(json.dumps(replacement))
+        self.wait_for_watcher_stop(watcher)
+        self.assertEqual(json.loads(self.lock.read_text()), replacement)
+        self.assertFalse((self.state / "blog-last.lock").exists())
+
+    @unittest.skipUnless(hasattr(select, "kqueue"), "kqueue 필요")
+    def test_exit_after_record_without_precheck(self):
+        owner, key, _ = self.claim_sleep()
+        self.expect(0, "record", key, "100")
+        owner.kill()
+        owner.wait()
+        self.wait_until(lambda: not self.lock.exists())
+        last = json.loads((self.state / "blog-last.lock").read_text())
+        self.assertEqual((last["generation"], last["handled"]), (key, 100))
+        self.assertEqual(self.marker.read_text().strip(), "100")
+        self.assertFalse((self.state / "failed").exists())
+
+    @unittest.skipUnless(hasattr(select, "kqueue"), "kqueue 필요")
+    def test_finish_stops_watcher(self):
+        owner, key, watcher = self.claim_sleep()
+        self.expect(0, "record", key, "100")
+        self.expect(0, "finish", key)
+
+        self.wait_for_watcher_stop(watcher)
+        self.assertIsNone(owner.poll())
+
+    @unittest.skipUnless(hasattr(select, "kqueue"), "kqueue 필요")
+    def test_exit_before_registration_and_stale_generation(self):
+        self.expect(0)
+        lock = json.loads(self.lock.read_text())
+        owner = subprocess.Popen(["/usr/bin/true"])
+        owner.wait()
+        lock["owner"] = dict(pid=owner.pid, started="already exited")
+        self.lock.write_text(json.dumps(lock))
+        self.expect(0, "--watch", "older", OWNER=str(owner.pid))
+        self.assertEqual(json.loads(self.lock.read_text()), lock)
+        self.expect(0, "--watch", lock["generation"], OWNER=str(owner.pid))
+        self.assertFalse(self.lock.exists())
 
     def test_incomplete_lock(self):
         for raw in ("{", '{"owner":{"pid":999999}}'):
