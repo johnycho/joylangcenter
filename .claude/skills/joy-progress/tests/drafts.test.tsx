@@ -124,6 +124,9 @@ test('명령 속 초안: gh pr create·merge, Jira·Confluence 본문 파일, he
   expect(missing[0]?.body).toBe('파일을 읽지 못했습니다: /tmp/none.html')
   const heredoc = await bashDrafts("cat > /tmp/x/specs/a.md <<'EOF'\n[목표] 무엇\n- 일\nEOF", '', read, '/h')
   expect(heredoc[0]).toMatchObject({ kind: 'spec', label: '작업 지시서  a.md' })
+  // 파일로 쓰는 heredoc 안의 예시 호출은 실제 전송이 아니므로 본문 카드를 만들지 않는다
+  const example = await bashDrafts("cat > /tmp/t.test.tsx <<'EOF'\ncurl -X PUT --data @p.json https://x.atlassian.net/wiki/api/v2/pages/1\nEOF", '', read, '/h')
+  expect(example.filter(d => d.label === '본문 초안')).toEqual([])
   const adf = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'QA 결과' }] }] })
   expect((await bashDrafts('python3 qa_comment.py spec.json --dry-run', adf, read, '/h'))[0]).toMatchObject({ label: 'Jira 댓글 초안 미리보기', body: 'QA 결과' })
   const blocks = JSON.stringify({ text: 't', blocks: [{ type: 'header', text: { type: 'plain_text', text: '매거진' } }, { type: 'section', text: { type: 'mrkdwn', text: '*요약*\n<https://x.io|논문>' } }, { type: 'divider' }] })
