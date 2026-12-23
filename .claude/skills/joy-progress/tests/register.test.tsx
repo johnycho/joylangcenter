@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { SPIN_EVERY, activeAccount, ago, frameDue, runningText, isRunning, nameCells, orderRows, parseLoose, periodText, isFallbackName, statusCell, warningsOf, when } from '../hooks/register'
+import { SPIN_EVERY, activeAccount, ago, frameDue, runningText, isRunning, isRunningStatus, failReason, noteOf, shownFallbackRun, nameCells, orderRows, parseLoose, periodText, isFallbackName, statusCell, warningsOf, when } from '../hooks/register'
 
 test('제어 문자가 섞인 Orca JSON 을 읽는다', async () => {
   expect(parseLoose('{"a":"줄\n바꿈"}')).toEqual({ a: '줄 바꿈' })
@@ -72,3 +72,31 @@ test('경고가 없고 실행 중이 아니면 입력창 위 표를 숨길 조�
   expect(isRunning({ ...base, automations: [{ ...base.automations[0]!, status: 'running' }] })).toBe(true)
 })
 
+
+test('dispatch_failed 는 실행 중이 아니라 실패로 보인다', async () => {
+  expect(statusCell('dispatch_failed', 'The agent hit its weekly limit.').text).toBe('❌ 실패: Claude 주간 사용 한도 초과')
+  expect(isRunningStatus('dispatch_failed')).toBe(false)
+  expect(isRunningStatus('dispatched')).toBe(true)
+  expect(noteOf({ status: 'dispatch_failed', error: 'boom' })).toBe('boom')
+  expect(noteOf({ status: 'skipped_precheck', precheckResult: { stdout: 'no new post\n둘째 줄' } })).toBe('no new post')
+})
+
+test('대체 실행 줄은 원본 실패 뒤의 완료를 건너뜀에 가리지 않고 보인다', async () => {
+  const skip = (t: number) => ({ status: 'skipped_precheck', createdAt: t })
+  const runs = [skip(50), skip(40), { status: 'completed', createdAt: 30 }, skip(20), { status: 'completed', createdAt: 5 }]
+  expect(shownFallbackRun(runs, { status: 'dispatch_failed', createdAt: 10 })?.createdAt).toBe(30)
+  // 원본이 그 뒤에 다시 돌았으면 예전 완료는 보이지 않고 최근 실행을 보인다
+  expect(shownFallbackRun(runs, { status: 'completed', createdAt: 45 })?.createdAt).toBe(50)
+  expect(shownFallbackRun(runs, undefined)?.createdAt).toBe(50)
+  expect(shownFallbackRun([], { status: 'failed', createdAt: 1 })).toBeUndefined()
+})
+
+test('실패 사유를 한글로 바꿔 쓴다', async () => {
+  expect(failReason('The agent hit its weekly limit.')).toBe('Claude 주간 사용 한도 초과')
+  expect(failReason('Cancelled before Orca saw it finish.')).toBe('도중에 중단됨(완료 여부 모름)')
+  expect(failReason('API Error: Unable to connect to API: SSL certificate verification')).toBe('인터넷 연결 문제(보안 인증서 오류)')
+  expect(failReason("API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)")).toBe('인터넷 연결 문제(서버 접속 안 됨)')
+  expect(failReason('Precheck exited with code 2.')).toBe('실행 전 점검 스크립트 오류(코드 2)')
+  expect(failReason('처음 보는 오류')).toBe('처음 보는 오류')
+  expect(statusCell('failed', 'boom').text).toBe('❌ 실패: boom')
+})

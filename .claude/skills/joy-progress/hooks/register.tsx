@@ -74,8 +74,11 @@ export function statusCell(status: string, note: string): Part {
     const why = skipReason(note)
     return { text: `⏭️ 건너뜀${why ? `: ${why}` : ''}`, color: 'subtle' }
   }
-  if (RUNNING.test(status)) return { text: RUNNING_MARK, color: 'suggestion', bold: true }
-  if (/fail|error|timeout|cancel/.test(status)) return { text: `❌ 실패${note ? `: ${note}` : ''}`, color: 'error', bold: true }
+  if (FAILED.test(status)) {
+    const why = failReason(note)
+    return { text: `❌ 실패${why ? `: ${why}` : ''}`, color: 'error', bold: true }
+  }
+  if (isRunningStatus(status)) return { text: RUNNING_MARK, color: 'suggestion', bold: true }
   return status ? { text: status, color: 'subtle' } : EMPTY
 }
 
@@ -92,6 +95,27 @@ const SKIP_REASONS: [RegExp, string][] = [
 export function skipReason(note: string): string {
   const text = note.trim()
   for (const [re, label] of SKIP_REASONS) if (re.test(text)) return label
+  return text
+}
+
+/** 실패 사유(Orca·Claude 가 남긴 영어 오류)를 사람이 읽는 말로. 모르는 문구는 그대로 둔다 */
+const FAIL_REASONS: [RegExp, string][] = [
+  [/hit its weekly limit/i, 'Claude 주간 사용 한도 초과'],
+  [/hit its daily limit/i, 'Claude 일일 사용 한도 초과'],
+  [/hit its .*limit/i, 'Claude 사용 한도 초과'],
+  [/^Cancelled before Orca saw it finish/i, '도중에 중단됨(완료 여부 모름)'],
+  [/SSL certificate/i, '인터넷 연결 문제(보안 인증서 오류)'],
+  [/Can't reach the API server|ENOTFOUND|Unable to connect to API/i, '인터넷 연결 문제(서버 접속 안 됨)'],
+  [/^Precheck exited with code (\d+)/i, '실행 전 점검 스크립트 오류(코드 $1)'],
+  [/timed? ?out/i, '시간 초과'],
+]
+
+export function failReason(note: string): string {
+  const text = note.trim()
+  for (const [re, label] of FAIL_REASONS) {
+    const m = text.match(re)
+    if (m) return label.replace('$1', m[1] ?? '')
+  }
   return text
 }
 
@@ -172,6 +196,30 @@ export function periodText(rule: string): string {
   return ''
 }
 
+/** Orca 실행 기록 한 건(필요한 칸만) */
+export type RunRec = { status?: string; error?: string | null; createdAt?: number | null; precheckResult?: { stdout?: string } | null }
+
+/** 대체 실행 자동화는 최근 실행을 이만큼 읽어, 건너뜀 뒤에 가려진 완료·실패를 찾는다 */
+const FALLBACK_SCAN = 40
+
+/**
+ * 대체 실행 줄에 보일 실행. 원본의 마지막 실행 뒤에 대체 실행이 실제로 돈(건너뛰지 않은) 기록이 있으면 그것을,
+ * 없으면 가장 최근 실행을 보인다. 원본이 실패해 대체 실행이 일을 끝낸 뒤 매시 건너뛰어도 "완료"가 가려지지 않게 한다.
+ */
+export function shownFallbackRun(runs: RunRec[], origin: RunRec | undefined): RunRec | undefined {
+  const since = origin?.createdAt ?? null
+  const worked = runs.find(r => r.status !== 'skipped_precheck')
+  if (worked && since !== null && (worked.createdAt ?? 0) > since) return worked
+  return runs[0]
+}
+
+/** 결과 칸에 붙일 사유: 건너뜀이면 precheck 첫 줄, 실패면 오류 */
+export function noteOf(r: RunRec | undefined): string {
+  const status = r?.status ?? ''
+  if (status === 'skipped_precheck') return (r?.precheckResult?.stdout ?? '').trim().split('\n')[0] ?? ''
+  return FAILED.test(status) ? r?.error ?? '' : ''
+}
+
 /** 표 순서: 대체 실행 자동화는 원본 바로 아래에 둔다. */
 export function orderRows(rows: AutomationRow[]): AutomationRow[] {
   const main = rows.filter(a => !isFallbackName(a.name))
@@ -191,7 +239,12 @@ export function nameCells(a: AutomationRow): { title: string; period: string } {
   return { title: a.name, period: periodText(a.rrule ?? '') || '—' }
 }
 
-const RUNNING = /run|dispatch|pending|queued|start/
+const FAILED = /fail|error|timeout|cancel/
+const RUNNING_WORDS = /run|dispatch|pending|queued|start/
+/** 실행 중 상태인지. dispatch_failed 처럼 실패 낱말이 함께 있으면 실패로 본다 */
+export function isRunningStatus(status: string): boolean {
+  return RUNNING_WORDS.test(status) && !FAILED.test(status)
+}
 const RUNNING_MARK = '⏳ 실행 중'
 /** 고정 화면의 실행 중 모래시계가 바뀌는 간격(프레임 수). 120ms × 8 ≈ 1초 */
 export const SPIN_EVERY = 8
@@ -212,7 +265,7 @@ export function frameDue(o: { waiting: boolean; busy: boolean; pinned: boolean; 
 
 /** 실행 중인 자동화가 있는지 */
 export function isRunning(s: JoyState): boolean {
-  return s.automations.some(a => RUNNING.test(a.status))
+  return s.automations.some(a => isRunningStatus(a.status))
 }
 
 /** 사람이 볼 경고 줄. 없으면 빈 배열(평소에는 입력창 위 표를 숨긴다). */
@@ -254,20 +307,25 @@ async function refresh($: Dollar): Promise<void> {
     const bot = parseLoose(await $.fs.read(`${botDir}/bot.json`)) as { id: string }
     type A = { id: string; name: string; enabled: boolean; rrule?: string | null; lastRunAt?: number | null; nextRunAt?: number | null; bot?: { botId?: string } }
     const list = parseLoose((await run($, ['orca', 'automations', 'list', '--json'])).out) as { result?: { automations?: A[] } }
-    for (const a of (list.result?.automations ?? []).filter(x => x.bot?.botId === bot.id)) {
-      type R = { status?: string; error?: string | null; precheckResult?: { stdout?: string } | null }
-      let status = ''
-      let note = ''
+    const mine = (list.result?.automations ?? []).filter(x => x.bot?.botId === bot.id)
+    const runsOf = new Map<string, RunRec[]>()
+    for (const a of mine) {
       try {
-        const runs = parseLoose((await run($, ['orca', 'automations', 'runs', '--id', a.id, '--limit', '1', '--json'])).out) as { result?: { runs?: R[] } | R[] }
+        const limit = isFallbackName(a.name) ? FALLBACK_SCAN : 1
+        const runs = parseLoose((await run($, ['orca', 'automations', 'runs', '--id', a.id, '--limit', String(limit), '--json'])).out) as { result?: { runs?: RunRec[] } | RunRec[] }
         const res = runs.result
-        const last = (Array.isArray(res) ? res : res?.runs ?? [])[0]
-        status = last?.status ?? ''
-        note = status === 'skipped_precheck' ? (last?.precheckResult?.stdout ?? '').trim().split('\n')[0] ?? '' : status.includes('fail') ? last?.error ?? '' : ''
+        runsOf.set(a.name, Array.isArray(res) ? res : res?.runs ?? [])
       } catch {
-        status = ''
+        runsOf.set(a.name, [])
       }
-      automations.push({ name: a.name, enabled: a.enabled, rrule: a.rrule ?? '', lastRunAt: a.lastRunAt ?? null, nextRunAt: a.nextRunAt ?? null, status, note: note.slice(0, 60) })
+    }
+    for (const a of mine) {
+      const runs = runsOf.get(a.name) ?? []
+      const origin = isFallbackName(a.name) ? (runsOf.get(a.name.replace(FALLBACK, '')) ?? [])[0] : undefined
+      const shown = isFallbackName(a.name) ? shownFallbackRun(runs, origin) : runs[0]
+      const status = shown?.status ?? ''
+      const lastRunAt = shown && shown !== runs[0] ? shown.createdAt ?? a.lastRunAt ?? null : a.lastRunAt ?? null
+      automations.push({ name: a.name, enabled: a.enabled, rrule: a.rrule ?? '', lastRunAt, nextRunAt: a.nextRunAt ?? null, status, note: noteOf(shown).slice(0, 60) })
     }
   } catch (err) {
     errors.push(`자동화: ${String(err).slice(0, 80)}`)
@@ -311,7 +369,7 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame, spin }: { ui: 
     { text: `${a.enabled ? '' : '⏸ '}${n.title}`, bold: !isFallback, color: a.enabled && !isFallback ? undefined : 'subtle' },
     { text: n.period, color: 'subtle' },
     { text: ago(a.lastRunAt, now), color: 'subtle' },
-    RUNNING.test(a.status) && spin ? { ...statusCell(a.status, a.note), text: runningText(frame ?? 0) } : statusCell(a.status, a.note),
+    isRunningStatus(a.status) && spin ? { ...statusCell(a.status, a.note), text: runningText(frame ?? 0) } : statusCell(a.status, a.note),
     { text: when(a.nextRunAt, now), color: 'subtle' },
     ]
   })
