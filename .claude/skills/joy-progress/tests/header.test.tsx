@@ -4,11 +4,11 @@ import { BUSY_FRAMES, BUSY_LABEL, CLOSE_LABEL, REFRESH_LABEL, busyLabelOf, butto
 
 test('머리글 버튼: 늘 아이콘만, 새로고침 중에도 버튼 영역 폭이 같다', async () => {
   expect(textWidth('가a✅')).toBe(5)
-  expect(REFRESH_LABEL.trimEnd()).toBe('↻')
+  expect(REFRESH_LABEL.trimEnd()).toBe('🔄')
   expect(CLOSE_LABEL).toBe('✕')
   expect(BUSY_LABEL).toBe('⏳')
   // 새로고침 버튼은 ✕ 처럼 이름 양옆 빈칸이 같다(이름 뒤 빈칸 없음)
-  expect(REFRESH_LABEL).toBe('↻')
+  expect(REFRESH_LABEL).toBe('🔄')
   // 버튼 둘(이름 + 네 칸)을 사이 빈칸 없이 붙인다
   // 버튼 영역은 새로고침 중 ⏳ 가 들어가는 폭으로 고정
   expect(buttonsWidth(true)).toBe(textWidth(BUSY_LABEL) + 4 + textWidth(CLOSE_LABEL) + 4)

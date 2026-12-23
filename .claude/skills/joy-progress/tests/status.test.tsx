@@ -12,15 +12,15 @@ const CMD = 'bot-status'
 
 type On = Parameters<Parameters<typeof test>[1]>[1]
 
-const mocks = (on: On) => {
+const mocks = (on: On, stdout: (argv: string[]) => string = () => '{"result":{"automations":[]}}') => {
   const counter = { runs: 0 }
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: '/home/u' }))
   on('command.register', () => ({ value: { command: CMD } }))
   on('ui.notify', () => ({ value: undefined }))
-  on('process.run', () => {
+  on('process.run', (_, e) => {
     counter.runs++
-    return { value: { exitCode: 0, stdout: '{"result":{"automations":[]}}', stderr: '' } }
+    return { value: { exitCode: 0, stdout: stdout((e as { argv?: string[] }).argv ?? []), stderr: '' } }
   })
   on('fs.read', () => ({ value: '{"id":"b"}' }))
   const clock = mock.clock(on, { now: 1_000_000 })
@@ -60,7 +60,7 @@ test('/bot-status --pin → 선택지 → 고정(한 줄 안내), 입력창 위 
   expect(text(r)).not.toContain('|')
   const ui = await $.ui.mount({ ...band(160), surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: PIN_TITLE })).toBeDefined()
-  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ ' })
+  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '🔄' })
   const before = counter.runs
   await ui.press({ key: 'refresh' })
   expect(counter.runs).toBeGreaterThan(before)
@@ -87,11 +87,11 @@ test('/bot-status 절 --pin 후 절 --off·--off, 선택지 취소', async ($, o
   expect(text(await $.command.run({ command: CMD, args: '-h' }))).toContain(`/${CMD} 사용 방법`)
 })
 
-test('출력 카드: 여러 mod 이름이 붙은 결과에서도 그리고 [↻] 가 새로 읽는다', async ($, on) => {
+test('출력 카드: 여러 mod 이름이 붙은 결과에서도 그리고 [🔄] 가 새로 읽는다', async ($, on) => {
   const counter = mocks(on)
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ plugin: PLUGIN, component: 'CommandOutput', surface: 'terminal', viewport: { columns: 160, rows: 40 }, props: { command: CMD, text: `a+b+${PLUGIN}: 📋 화면 출력: ${NAME}\n\n…`, isErrored: false } } as never)
-  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ ' })
+  expect((await ui.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '🔄' })
   expect(await ui.find({ type: 'Button', key: 'close' })).toBeUndefined()
   const before = counter.runs
   await ui.press({ key: 'refresh' })
@@ -168,7 +168,7 @@ test('트렌드 호 issue.json Write 와 trend-notify --dry-run 미리보기 카
   await d.unmount()
 })
 
-test('[↻] 을 누르면 다시 읽고 알림 없이 표만 다시 그리며 버튼은 첫 줄 그대로', async ($, on) => {
+test('[🔄] 을 누르면 다시 읽고 알림 없이 표만 다시 그리며 버튼은 첫 줄 그대로', async ($, on) => {
   const counter = mocks(on)
   const toasts: string[] = []
   on('ui.toast', (_, e) => {
@@ -188,8 +188,35 @@ test('[↻] 을 누르면 다시 읽고 알림 없이 표만 다시 그리며 �
   const after = await $.ui.mount({ ...band(160), surface: 'terminal' })
   // 머리글에는 갱신 시각을 두지 않는다
   expect(await after.find({ type: 'Text', text: /갱신$/ })).toBeUndefined()
-  expect((await after.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '↻ ' })
+  expect((await after.find({ type: 'Button', key: 'refresh' }))?.props).toMatchObject({ label: '🔄' })
   await after.unmount()
+})
+
+test('자동화 표는 원본과 그 대체 줄을 묶고 묶음 사이에만 가로줄을 긋는다', async ($, on) => {
+  const autos = ['네이버 새 글 반영', '네이버 새 글 반영 (Codex 대체)', '주간 네이버 검색 리포트', '주간 네이버 검색 리포트 (Codex 대체)', 'JOY 언어치료 매거진']
+  mocks(on, argv =>
+    argv.includes('list')
+      ? JSON.stringify({ result: { automations: autos.map((name, i) => ({ id: String(i), name, enabled: true, rrule: '*/10 * * * *', bot: { botId: 'b' } })) } })
+      : '{"result":{"runs":[]}}',
+  )
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: CMD, args: '--pin' })
+  const ui = await $.ui.mount({ ...band(200), surface: 'terminal' })
+  const rules: string[] = []
+  const walk = (n: unknown) => {
+    if (n === null || typeof n !== 'object') return
+    if (Array.isArray(n)) return n.forEach(walk)
+    const kids = (n as { children?: unknown[] }).children ?? []
+    for (const c of kids) if (typeof c === 'string' && c.startsWith('─')) rules.push(c)
+    kids.forEach(walk)
+  }
+  walk(await ui.drawn())
+  // 머리글 아래 1 + 묶음 사이 2(주간 리포트 앞, 매거진 앞) + 표 끝 1. 대체 줄 앞에는 긋지 않는다
+  expect(rules.length).toBe(4)
+  expect(rules.slice(0, 3).every(r => r.includes('┼'))).toBe(true)
+  expect(rules[3]).toContain('┴')
+  expect(text(await ui.drawn())).toContain('└ Codex 대체 실행')
+  await ui.unmount()
 })
 
 test('고정 보드가 입력창 위 영역 한도의 절반 이하(노드·깊이·크기)', async ($, on) => {
