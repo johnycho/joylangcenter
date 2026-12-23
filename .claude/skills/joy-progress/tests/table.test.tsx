@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { cellWidth, fitBoxWidth, layoutColumns, linesOf, measureColumns, multiLine, wideCount } from '../hooks/table'
+import { cellWidth, fitBoxWidth, groupRules, layoutColumns, linesOf, measureColumns, multiLine, ruleText, wideCount } from '../hooks/table'
 
 test('여러 줄 칸: 줄 나누기와 그림 문자 수는 줄마다 센 최대값', async () => {
   expect(linesOf({ text: 'a' })).toEqual([[{ text: 'a' }]])
@@ -59,4 +59,20 @@ test('max 를 주지 않은 열은 60칸을 넘는 내용도 화면이 넓으면
   expect(cols[0]?.width).toBe(90)
   expect(fitBoxWidth(200, [{ cols: [{ title: '칸', width: 4 }], rows: [[{ text: long }]] }])).toBe(94)
   expect(fitBoxWidth(60, [{ cols: [{ title: '칸', width: 4 }], rows: [[{ text: long }]] }])).toBe(60)
+})
+
+test('가로줄: 묶음 구분을 쓰면 세로줄 자리에 ┼, 아니면 이어진 ─, 표 폭을 넘지 않는다', async () => {
+  expect(ruleText([3, 2], 1, 80, '┼')).toBe('────┼───')
+  expect(ruleText([3, 2], 1, 80, '┴')).toBe('────┴───')
+  expect(ruleText([3, 2], 1, 80)).toBe('────────')
+  expect(ruleText([3, 2], 1, 5, '┼')).toBe('────┼')
+})
+
+test('행 묶음 구분선: 지정한 묶음 경계, 지정이 없으면 여러 줄 행이 있을 때 행마다', async () => {
+  const one = [[{ text: 'a' }], [{ text: 'b' }]]
+  const multi = [[{ text: 'a' }], [{ lines: [[{ text: 'b' }], [{ text: 'c' }]] }], [{ text: 'd' }]]
+  expect(groupRules(one)).toEqual([false, false])
+  expect(groupRules(multi)).toEqual([false, true, true])
+  expect(groupRules(one, [true, false])).toEqual([false, false])
+  expect(groupRules(multi, [false, false, true])).toEqual([false, false, true])
 })

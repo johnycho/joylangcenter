@@ -250,7 +250,8 @@ export function CardRule({ ui, width = 76 }: { ui: Ui; width?: number }) {
 /** 블록이 차지하는 대략의 줄 수(자르기 기준). */
 function linesOf(b: Block): number {
   if (b.kind === 'code') return b.lines.length
-  if (b.kind === 'table') return b.rows.length + 2
+  // 머리글·머리글 아래 줄·표 끝 줄 + 행
+  if (b.kind === 'table') return b.rows.length + 3
   return 1
 }
 
@@ -273,7 +274,7 @@ export function clipBlocks(blocks: Block[], maxLines: number): { shown: Block[];
       continue
     }
     if (used + n > maxLines && b.kind === 'table') {
-      const keep = Math.max(0, maxLines - used - 2)
+      const keep = Math.max(0, maxLines - used - 3)
       shown.push({ ...b, rows: b.rows.slice(0, keep) })
       more += b.rows.length - keep
       used = maxLines

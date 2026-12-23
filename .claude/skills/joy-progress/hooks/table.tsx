@@ -127,7 +127,27 @@ export function mergeParts(parts: Part[]): Part[] {
   return out
 }
 
-export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Cell[][]; avail: number }) {
+/** 가로줄. joint(┼·┴)를 주면 세로줄 자리에 넣어 열과 이어지게 그린다. 표 폭(avail)을 넘지 않는다 */
+export function ruleText(widths: number[], gap: number, avail: number, joint?: string): string {
+  const text = joint ? widths.map(w => '─'.repeat(w)).join(`${'─'.repeat(gap)}${joint}${'─'.repeat(gap)}`) : '─'.repeat(widths.reduce((a, w) => a + w, 0) + Math.max(0, widths.length - 1) * (gap * 2 + 1))
+  return text.slice(0, Math.max(0, avail))
+}
+
+/**
+ * 행 묶음 경계: 행마다 그 행 위에 가로줄을 그을지. 주지 않으면 여러 줄짜리 행이 있을 때만 행마다 긋는다(한 줄 행만 있으면 긋지 않음)
+ */
+export function groupRules(rows: Cell[][], ruleBefore?: boolean[]): boolean[] {
+  if (ruleBefore) return rows.map((_, i) => i > 0 && Boolean(ruleBefore[i]))
+  const multi = rows.some(r => r.some(c => linesOf(c).length > 1))
+  return rows.map((_, i) => multi && i > 0)
+}
+
+/**
+ * 머리글 아래와 표 끝에 가로줄을 긋고(세로줄 자리는 ┼·┴ 로 이음), 행 묶음 사이에도 긋는다.
+ *
+ * @param ruleBefore 행 번호마다 그 행 위에 가로줄을 그을지(묶음 구분). 주지 않으면 여러 줄짜리 행이 있을 때 행마다 긋는다
+ */
+export function Table({ ui, cols, rows, avail, ruleBefore }: { ui: Ui; cols: Col[]; rows: Cell[][]; avail: number; ruleBefore?: boolean[] }) {
   const { Box, Text, Link } = ui
   const slack = rows.reduce((n, r) => Math.max(n, wideCount(r)), 0)
   const { shown, widths, gap } = layoutColumns(measureColumns(cols, rows), Math.max(10, avail - slack))
@@ -182,11 +202,24 @@ export function Table({ ui, cols, rows, avail }: { ui: Ui; cols: Col[]; rows: Ce
       </Box>
     )
   }
+  const shownWidths = widths.slice(0, shown.length)
+  const rule = ruleText(shownWidths, gap, avail, '┼')
+  const before = groupRules(rows, ruleBefore)
   return (
     <Box flexDirection="column" width={avail}>
       {line(cols.map(c => ({ text: c.title })), true, 'head')}
-      <Text color="inactive">{'─'.repeat(Math.max(0, Math.min(avail, widths.reduce((a, w) => a + w, 0) + Math.max(0, shown.length - 1) * (gap * 2 + 1))))}</Text>
-      {rows.map((r, i) => line(r, false, String(i)))}
+      <Text color="inactive">{rule}</Text>
+      {rows.flatMap((r, i) =>
+        before[i]
+          ? [
+              <Text key={`r${String(i)}`} color="inactive">
+                {rule}
+              </Text>,
+              line(r, false, String(i)),
+            ]
+          : [line(r, false, String(i))],
+      )}
+      {rows.length > 0 && <Text color="inactive">{ruleText(shownWidths, gap, avail, '┴')}</Text>}
     </Box>
   )
 }
