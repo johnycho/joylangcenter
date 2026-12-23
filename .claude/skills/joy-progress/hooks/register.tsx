@@ -16,7 +16,7 @@ import { isPrintedOutput, runStatus } from './status-command'
 import { AnswerDraftCard, BlockedCard, DraftCard, addDraft, bashDrafts, blockedReason, callNeedsCard, draftsFromText, draftsFromToolCall, inputDraft, parseAnswerDrafts } from './drafts'
 import type { DraftDoc } from './drafts'
 import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFindings, parseIncoming } from './messages'
-import { BoardHeader, buttonsWidth, collapseHint } from './header'
+import { BoardHeader, buttonsWidth } from './header'
 import { EMPTY, Table, cellWidth, fitBoxWidth } from './table'
 import type { Cell, Col, Part, Ui } from './table'
 import { COPIED_MS, keyOf, withCopyButtons } from './copy'
@@ -64,16 +64,35 @@ export function parseLoose(text: string): unknown {
 }
 
 /**
- * 마지막 실행 상태를 표시용 칸으로 바꾼다. 뜻은 범례에 두고 이모지와 사유만 적는다.
+ * 마지막 실행 상태를 표시용 칸으로 바꾼다. 설명 없이 읽히도록 이모지 뒤에 뜻을 적고, 사유가 있으면 붙인다.
  *
  * <p>실행 중은 고정 글자로 그린다: 자동화 세션도 이 폴더에서 돌아, 계속 다시 그리면 Orca 가 화면이 멈추길 기다린다.
  */
 export function statusCell(status: string, note: string): Part {
-  if (/^(completed|succeeded|success|done)$/.test(status)) return { text: '✅', color: 'success' }
-  if (status === 'skipped_precheck') return { text: `⏭️${note ? ` ${note}` : ''}`, color: 'subtle' }
+  if (/^(completed|succeeded|success|done)$/.test(status)) return { text: '✅ 완료', color: 'success' }
+  if (status === 'skipped_precheck') {
+    const why = skipReason(note)
+    return { text: `⏭️ 건너뜀${why ? `: ${why}` : ''}`, color: 'subtle' }
+  }
   if (RUNNING.test(status)) return { text: RUNNING_MARK, color: 'suggestion', bold: true }
-  if (/fail|error|timeout|cancel/.test(status)) return { text: `❌${note ? ` ${note}` : ''}`, color: 'error', bold: true }
+  if (/fail|error|timeout|cancel/.test(status)) return { text: `❌ 실패${note ? `: ${note}` : ''}`, color: 'error', bold: true }
   return status ? { text: status, color: 'subtle' } : EMPTY
+}
+
+/** 실행 전 확인(precheck)이 남긴 영어·내부 문구를 사람이 읽는 말로. 모르는 문구는 그대로 둔다 */
+const SKIP_REASONS: [RegExp, string][] = [
+  [/^no new post\b/, '새 글 없음'],
+  [/^new: none\b/, '새 문의 없음'],
+  [/^a run is in progress or unverified/, '이전 실행이 아직 진행 중이거나 확인 전'],
+  [/^last run failed/, '이전 실패 표시가 남아 있음'],
+  [/^rss read failed/, '네이버 RSS 를 읽지 못함'],
+  [/^ORCA_QUOTA_ROUTE_FALLBACK$/, 'Claude 한도 초과로 Codex 대체 실행에 넘김'],
+]
+
+export function skipReason(note: string): string {
+  const text = note.trim()
+  for (const [re, label] of SKIP_REASONS) if (re.test(text)) return label
+  return text
 }
 
 /** 지난 시각을 "n분 전" 으로 적는다. */
@@ -88,17 +107,108 @@ export function ago(ms: number | null, now: number): string {
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토']
 
-/** 다음 실행 시각을 "13:40" 이나 "월 09:00" 으로 적는다. */
+/** 다음 실행 시각을 "오늘 13:40"·"내일 09:00"·"12/28(월) 09:00" 으로 적는다(날짜 없이 시각만 두지 않는다). */
 export function when(ms: number | null, now: number): string {
   if (!ms) return '—'
   const d = new Date(ms)
   const hm = d.toTimeString().slice(0, 5)
-  return new Date(now).toDateString() === d.toDateString() ? hm : `${DAYS[d.getDay()]} ${hm}`
+  const today = new Date(now)
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+  if (today.toDateString() === d.toDateString()) return `오늘 ${hm}`
+  if (tomorrow.toDateString() === d.toDateString()) return `내일 ${hm}`
+  return `${d.getMonth() + 1}/${d.getDate()}(${DAYS[d.getDay()]}) ${hm}`
+}
+
+/** 대체 자동화 이름 꼬리: "<원본> (Codex 대체)" (inbound-rules automation_specs.fallback_name) */
+const FALLBACK = / \((?:Codex|Claude) 대체\)$/
+const FALLBACK_TITLE = '└ Codex 대체 실행'
+const FALLBACK_PERIOD = 'Claude 한도 초과 시'
+
+/** Orca 자동화 이름이 대체 자동화("… (Codex 대체)")인지 */
+export function isFallbackName(name: string): boolean {
+  return FALLBACK.test(name)
+}
+
+const DOW: Record<string, string> = { MO: '월', TU: '화', WE: '수', TH: '목', FR: '금', SA: '토', SU: '일' }
+const two = (n: string | number) => String(n).padStart(2, '0')
+
+function daysText(days: string[]): string {
+  const s = days.join(',')
+  if (s === '월,화,수,목,금') return '평일'
+  if (days.length === 7) return '매일'
+  return `매주 ${days.join('·')}`
+}
+
+/** Orca 주기(cron 5칸·RRULE)를 "10분마다"·"매주 월 09:00"·"평일 07:30·16:30" 처럼 적는다. 읽지 못하면 빈 문자열. */
+export function periodText(rule: string): string {
+  const r = rule.trim()
+  if (!r) return ''
+  if (r.startsWith('FREQ=')) {
+    const f = Object.fromEntries(r.split(';').map(kv => kv.split('=') as [string, string]))
+    const hm = f.BYHOUR !== undefined && f.BYMINUTE !== undefined ? f.BYHOUR.split(',').map(h => `${two(h)}:${two(f.BYMINUTE ?? 0)}`).join('·') : ''
+    if (f.FREQ === 'WEEKLY' && f.BYDAY && hm) return `${daysText(f.BYDAY.split(',').map(d => DOW[d] ?? d))} ${hm}`
+    if (f.FREQ === 'DAILY' && hm) return `매일 ${hm}`
+    return ''
+  }
+  const parts = r.split(/\s+/)
+  if (parts.length !== 5) return ''
+  const [mi, ho, dom, mon, dow] = parts as [string, string, string, string, string]
+  if (dom !== '*' || mon !== '*') return ''
+  if (ho === '*' && dow === '*') {
+    if (mi === '*') return '1분마다'
+    const step = mi.match(/^(?:\*|\d+-\d+)\/(\d+)$/)
+    if (step) return `${step[1]}분마다`
+    return ''
+  }
+  const names = ['일', '월', '화', '수', '목', '금', '토']
+  let days = ''
+  if (dow === '*') days = '매일'
+  else if (dow === '1-5') days = '평일'
+  else if (/^\d(,\d)*$/.test(dow)) days = daysText(dow.split(',').map(d => names[Number(d) % 7] ?? d))
+  else return ''
+  if (/^\d+$/.test(mi) && /^\d+(,\d+)*$/.test(ho)) return `${days} ${ho.split(',').map(h => `${two(h)}:${two(mi)}`).join('·')}`
+  const range = ho.match(/^(\d+)-(\d+)$/)
+  if (/^\d+$/.test(mi) && range) return `${days} ${range[1]}~${range[2]}시 매시`
+  return ''
+}
+
+/** 표 순서: 대체 실행 자동화는 원본 바로 아래에 둔다. */
+export function orderRows(rows: AutomationRow[]): AutomationRow[] {
+  const main = rows.filter(a => !isFallbackName(a.name))
+  const fb = rows.filter(a => isFallbackName(a.name))
+  const out: AutomationRow[] = []
+  for (const a of main) {
+    out.push(a)
+    out.push(...fb.filter(f => f.name.replace(FALLBACK, '') === a.name))
+  }
+  out.push(...fb.filter(f => !out.includes(f)))
+  return out
+}
+
+/** 표 한 줄의 자동화·주기 칸 글자 */
+export function nameCells(a: AutomationRow): { title: string; period: string } {
+  if (isFallbackName(a.name)) return { title: FALLBACK_TITLE, period: FALLBACK_PERIOD }
+  return { title: a.name, period: periodText(a.rrule ?? '') || '—' }
 }
 
 const RUNNING = /run|dispatch|pending|queued|start/
-const RUNNING_MARK = '▶'
-export const LEGEND = `범례  ✅ 완료  ${RUNNING_MARK} 실행 중  ❌ 실패(사유)  ⏭️ 건너뜀(시작 확인 출력)  🚩 실패 표시 파일  ❗ 미커밋 변경  🔑 gh 계정 전환 필요`
+const RUNNING_MARK = '⏳ 실행 중'
+/** 고정 화면의 실행 중 모래시계가 바뀌는 간격(프레임 수). 120ms × 8 ≈ 1초 */
+export const SPIN_EVERY = 8
+
+/** 실행 중 칸 글자. 움직이게 하면(고정 화면) 프레임마다 ⏳·⌛ 를 번갈아 쓴다 */
+export function runningText(frame: number | undefined): string {
+  return frame === undefined ? RUNNING_MARK : `${frame % 2 === 0 ? '⏳' : '⌛'} 실행 중`
+}
+
+/**
+ * 이번 프레임에 다시 그릴지. 선택 대기·새로고침 중이면 매 프레임, 고정 화면에 실행 중인 자동화가 있으면 SPIN_EVERY 프레임마다.
+ * 고정하지 않은 화면은 실행 중이어도 다시 그리지 않는다: 자동화 세션도 이 폴더에서 돌아, 계속 다시 그리면 Orca 가 화면이 멈추길 기다린다(자동화 세션은 고정하지 않는다).
+ */
+export function frameDue(o: { waiting: boolean; busy: boolean; pinned: boolean; running: boolean; count: number }): boolean {
+  if (o.waiting || o.busy) return true
+  return o.pinned && o.running && o.count % SPIN_EVERY === 0
+}
 
 /** 실행 중인 자동화가 있는지 */
 export function isRunning(s: JoyState): boolean {
@@ -142,7 +252,7 @@ async function refresh($: Dollar): Promise<void> {
   const automations: AutomationRow[] = []
   try {
     const bot = parseLoose(await $.fs.read(`${botDir}/bot.json`)) as { id: string }
-    type A = { id: string; name: string; enabled: boolean; lastRunAt?: number | null; nextRunAt?: number | null; bot?: { botId?: string } }
+    type A = { id: string; name: string; enabled: boolean; rrule?: string | null; lastRunAt?: number | null; nextRunAt?: number | null; bot?: { botId?: string } }
     const list = parseLoose((await run($, ['orca', 'automations', 'list', '--json'])).out) as { result?: { automations?: A[] } }
     for (const a of (list.result?.automations ?? []).filter(x => x.bot?.botId === bot.id)) {
       type R = { status?: string; error?: string | null; precheckResult?: { stdout?: string } | null }
@@ -157,7 +267,7 @@ async function refresh($: Dollar): Promise<void> {
       } catch {
         status = ''
       }
-      automations.push({ name: a.name, enabled: a.enabled, lastRunAt: a.lastRunAt ?? null, nextRunAt: a.nextRunAt ?? null, status, note: note.slice(0, 60) })
+      automations.push({ name: a.name, enabled: a.enabled, rrule: a.rrule ?? '', lastRunAt: a.lastRunAt ?? null, nextRunAt: a.nextRunAt ?? null, status, note: note.slice(0, 60) })
     }
   } catch (err) {
     errors.push(`자동화: ${String(err).slice(0, 80)}`)
@@ -171,7 +281,7 @@ async function refresh($: Dollar): Promise<void> {
   const git = await run($, ['git', 'status', '--porcelain']).catch(() => ({ code: 1, out: '' }))
   const gh = await $.process.run(['gh', 'auth', 'status'], { timeoutMs: 20_000 }).catch(() => ({ stdout: '', stderr: '' }))
   const value: JoyState = {
-    automations,
+    automations: orderRows(automations),
     failed,
     dirty: git.out.split('\n').filter(l => l.trim()).length,
     ghAccount: activeAccount(`${gh.stdout}\n${gh.stderr}`),
@@ -185,43 +295,43 @@ async function refresh($: Dollar): Promise<void> {
 
 const COLS: Col[] = [
   { title: '자동화', width: 26, min: 12 },
+  { title: '주기', width: 18, min: 8, drop: 3 },
   { title: '마지막 실행', width: 11, min: 8, drop: 2 },
   { title: '결과', width: 30, min: 10 },
-  { title: '다음 실행', width: 10, min: 8, drop: 1 },
+  { title: '다음 실행', width: 15, min: 10, drop: 1 },
 ]
 
-function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame }: { ui: Ui; s: JoyState; avail: number; onRefresh: () => void; onClose?: () => void; busy?: boolean; frame?: number }) {
+function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame, spin }: { ui: Ui; s: JoyState; avail: number; onRefresh: () => void; onClose?: () => void; busy?: boolean; frame?: number; spin?: boolean }) {
   const { Box, Text } = ui
   const now = s.readAt
-  const rows: Cell[][] = s.automations.map(a => [
-    { text: `${a.enabled ? '' : '⏸ '}${a.name}`, bold: true, color: a.enabled ? undefined : 'subtle' },
+  const rows: Cell[][] = s.automations.map(a => {
+    const n = nameCells(a)
+    const isFallback = isFallbackName(a.name)
+    return [
+    { text: `${a.enabled ? '' : '⏸ '}${n.title}`, bold: !isFallback, color: a.enabled && !isFallback ? undefined : 'subtle' },
+    { text: n.period, color: 'subtle' },
     { text: ago(a.lastRunAt, now), color: 'subtle' },
-    statusCell(a.status, a.note),
+    RUNNING.test(a.status) && spin ? { ...statusCell(a.status, a.note), text: runningText(frame ?? 0) } : statusCell(a.status, a.note),
     { text: when(a.nextRunAt, now), color: 'subtle' },
-  ])
+    ]
+  })
   // 경고(실패 표시·미커밋·gh 계정·조회 실패 각 줄)는 이 표에 늘 함께 보인다
   const warnings = warningsOf(s)
   const title = `🤖 joy-bot 자동화${s.ghAccount === ACCOUNT ? `  ✅ ${ACCOUNT}` : ''}`
-  // 넓은 화면에서는 내용(표·머리글) 폭에서 멈추고, 좁으면 화면 폭에 맞춘다. 범례·경고 줄은 그 폭 안에서 줄바꿈한다
+  // 넓은 화면에서는 내용(표·머리글) 폭에서 멈추고, 좁으면 화면 폭에 맞춘다. 경고 줄은 그 폭 안에서 줄바꿈한다
   const outer = fitBoxWidth(avail, [{ cols: COLS, rows }], [cellWidth(title) + buttonsWidth(Boolean(onClose)) + 1])
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingLeft={1} width={outer}>
       <BoardHeader ui={ui} title={title} onRefresh={onRefresh} onClose={onClose} busy={busy} frame={frame} />
       <CardRule ui={ui} width={outer - 4} />
       <Box flexDirection="column" gap={1}>
-      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} />}
-      {rows.length > 0 && (
-        <Text color="subtle" wrap="wrap">
-          {LEGEND}
-        </Text>
-      )}
+      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} ruleBefore={s.automations.map(a => !isFallbackName(a.name))} />}
       {warnings.map(w => (
         <Text key={w.text} color={w.color} bold={w.bold} wrap="wrap">
           {w.text}
         </Text>
       ))}
       </Box>
-      {onClose && collapseHint(outer - 4) && <Text color="inactive">{collapseHint(outer - 4)}</Text>}
     </Box>
   )
 }
@@ -234,8 +344,8 @@ const STATUS_WHAT = 'joy-bot 자동화'
 async function summary($: Dollar): Promise<string> {
   const s = await read($, joy)
   if (!s) return '읽는 중입니다.'
-  const out: string[] = ['| 자동화 | 마지막 실행 | 결과 | 다음 실행 |', '|---|---|---|---|']
-  for (const a of s.automations) out.push(`| ${a.name} | ${ago(a.lastRunAt, s.readAt)} | ${statusCell(a.status, a.note).text} | ${when(a.nextRunAt, s.readAt)} |`)
+  const out: string[] = ['| 자동화 | 주기 | 마지막 실행 | 결과 | 다음 실행 |', '|---|---|---|---|---|']
+  for (const a of s.automations) out.push(`| ${nameCells(a).title} | ${nameCells(a).period} | ${ago(a.lastRunAt, s.readAt)} | ${statusCell(a.status, a.note).text} | ${when(a.nextRunAt, s.readAt)} |`)
   const w = warningsOf(s)
   if (w.length > 0) out.push('', w.map(x => `- ${x.text}`).join('\n'))
   return out.join('\n').trim()
@@ -332,14 +442,19 @@ function ensureTimers($: EngineInterface): void {
   if (!timersStarted && isActive) startTimers($)
 }
 
+let frameCount = 0
+
 function startTimers($: EngineInterface): void {
   stopTimers()
   timersStarted = true
   timers.push($.clock.every(REFRESH_MS, () => void refresh($)))
   timers.push(
     $.clock.every(FRAME_MS, async () => {
-      // 선택 대기 줄이 있거나 새로고침 중일 때만 다시 그린다(자동화 실행 중 표시는 고정 글자). 새로고침은 금방 끝나 Orca 입력 대기 판정을 막지 않는다
-      if ((await read($, waiting)) !== '' || (await read($, refreshBusy))) await update($, tick, n => (n + 1) % 1000)
+      // 선택 대기 줄·새로고침 중이면 매 프레임, 고정 화면에 실행 중인 자동화가 있으면 약 1초마다 다시 그린다(frameDue). 새로고침은 금방 끝나 Orca 입력 대기 판정을 막지 않는다
+      frameCount = (frameCount + 1) % (SPIN_EVERY * 1000)
+      const s = await read($, joy)
+      const due = frameDue({ waiting: (await read($, waiting)) !== '', busy: await read($, refreshBusy), pinned: (await read($, pin)) !== '', running: Boolean(s) && isRunning(s as JoyState), count: frameCount })
+      if (due) await update($, tick, n => (n + 1) % 1000)
     }),
   )
 }
@@ -488,7 +603,7 @@ export const register: Register = on => {
             <Text color="subtle">읽는 중…</Text>
           </Box>
         )}
-        {show && s && <JoyView ui={ui} s={s} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={frame} onClose={() => void (isPinned ? update($, pin, () => '') : update($, bandHidden, () => true))} />}
+        {show && s && <JoyView ui={ui} s={s} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={frame} spin={isPinned} onClose={() => void (isPinned ? update($, pin, () => '') : update($, bandHidden, () => true))} />}
       </Box>
     )
   })

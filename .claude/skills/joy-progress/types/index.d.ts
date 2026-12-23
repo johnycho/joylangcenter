@@ -4,6 +4,8 @@ export type AutomationRow = {
   enabled: boolean
   lastRunAt: number | null
   nextRunAt: number | null
+  /** Orca 주기(cron 이나 RRULE 문자열). 없으면 빈 문자열 */
+  rrule?: string
   /** 마지막 실행 상태(Orca 값 그대로: completed·skipped_precheck·failed·running 등) */
   status: string
   /** 건너뛴 이유(precheck 출력)나 실패 사유 */

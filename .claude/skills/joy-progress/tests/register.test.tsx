@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activeAccount, ago, isRunning, nameCells, orderRows, parseLoose, periodText, splitName, statusCell, warningsOf, when } from '../hooks/register'
+import { SPIN_EVERY, activeAccount, ago, frameDue, runningText, isRunning, nameCells, orderRows, parseLoose, periodText, isFallbackName, statusCell, warningsOf, when } from '../hooks/register'
 
 test('제어 문자가 섞인 Orca JSON 을 읽는다', async () => {
   expect(parseLoose('{"a":"줄\n바꿈"}')).toEqual({ a: '줄 바꿈' })
@@ -8,9 +8,13 @@ test('제어 문자가 섞인 Orca JSON 을 읽는다', async () => {
 
 test('실행 결과 칸', async () => {
   expect(statusCell('completed', '').text).toBe('✅ 완료')
-  expect(statusCell('skipped_precheck', 'no new post').text).toBe('⏭️ 건너뜀: no new post')
+  expect(statusCell('skipped_precheck', 'no new post (latest 1797933237, handled 1797933237)').text).toBe('⏭️ 건너뜀: 새 글 없음')
+  expect(statusCell('skipped_precheck', 'new: none | skipped: none | []').text).toBe('⏭️ 건너뜀: 새 문의 없음')
+  expect(statusCell('skipped_precheck', 'ORCA_QUOTA_ROUTE_FALLBACK').text).toBe('⏭️ 건너뜀: Claude 한도 초과로 Codex 대체 실행에 넘김')
+  expect(statusCell('skipped_precheck', '').text).toBe('⏭️ 건너뜀')
+  expect(statusCell('skipped_precheck', '처음 보는 문구').text).toBe('⏭️ 건너뜀: 처음 보는 문구')
   expect(statusCell('failed', 'boom').text).toBe('❌ 실패: boom')
-  expect(statusCell('running', '').text).toBe('▶ 실행 중')
+  expect(statusCell('running', '').text).toBe('⏳ 실행 중')
 })
 
 test('시각 표시', async () => {
@@ -24,9 +28,9 @@ test('시각 표시', async () => {
 })
 
 test('자동화 이름은 제목만, 주기는 따로', async () => {
-  expect(splitName('네이버 새 글 반영 (10분)')).toEqual({ title: '네이버 새 글 반영', period: '10분', isFallback: false })
-  expect(splitName('JOY 언어치료 매거진 (매주 월 9시) (Codex quota fallback)')).toEqual({ title: 'JOY 언어치료 매거진', period: '매주 월 9시', isFallback: true })
-  expect(splitName('평일 출근 예비 기록(Codex)').title).toBe('평일 출근 예비 기록(Codex)')
+  expect(isFallbackName('네이버 새 글 반영 (Codex 대체)')).toBe(true)
+  expect(isFallbackName('네이버 새 글 반영')).toBe(false)
+  expect(isFallbackName('평일 출근 예비 기록(Codex)')).toBe(false)
   expect(periodText('* * * * *')).toBe('1분마다')
   expect(periodText('*/10 * * * *')).toBe('10분마다')
   expect(periodText('1-59/10 * * * *')).toBe('10분마다')
@@ -36,10 +40,23 @@ test('자동화 이름은 제목만, 주기는 따로', async () => {
   expect(periodText('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=7;BYMINUTE=48')).toBe('평일 07:48')
   expect(periodText('이상한 값')).toBe('')
   const row = { enabled: true, lastRunAt: null, nextRunAt: null, status: '', note: '' }
-  expect(nameCells({ ...row, name: '네이버 새 글 반영 (10분)', rrule: '*/10 * * * *' })).toEqual({ title: '네이버 새 글 반영', period: '10분마다' })
-  expect(nameCells({ ...row, name: '네이버 새 글 반영 (10분) (Codex quota fallback)', rrule: '1-59/10 * * * *' })).toEqual({ title: '└ Codex 대체 실행', period: 'Claude 한도 초과 시' })
-  const names = orderRows(['a (10분)', 'b (10분) (Codex quota fallback)', 'b (10분)', 'a (10분) (Codex quota fallback)'].map(name => ({ ...row, name }))).map(r => r.name)
-  expect(names).toEqual(['a (10분)', 'a (10분) (Codex quota fallback)', 'b (10분)', 'b (10분) (Codex quota fallback)'])
+  expect(nameCells({ ...row, name: '네이버 새 글 반영', rrule: '*/10 * * * *' })).toEqual({ title: '네이버 새 글 반영', period: '10분마다' })
+  expect(nameCells({ ...row, name: '네이버 새 글 반영', rrule: '' })).toEqual({ title: '네이버 새 글 반영', period: '—' })
+  expect(nameCells({ ...row, name: '네이버 새 글 반영 (Codex 대체)', rrule: '1-59/10 * * * *' })).toEqual({ title: '└ Codex 대체 실행', period: 'Claude 한도 초과 시' })
+  expect(orderRows(['b (Codex 대체)', 'a', 'b', 'a (Codex 대체)'].map(name => ({ ...row, name }))).map(r => r.name)).toEqual(['a', 'a (Codex 대체)', 'b', 'b (Codex 대체)'])
+})
+
+test('실행 중 모래시계는 고정 화면에서만 약 1초마다 바뀐다', async () => {
+  expect(runningText(undefined)).toBe('⏳ 실행 중')
+  expect(runningText(0)).toBe('⏳ 실행 중')
+  expect(runningText(1)).toBe('⌛ 실행 중')
+  const base = { waiting: false, busy: false, pinned: true, running: true, count: SPIN_EVERY }
+  expect(frameDue(base)).toBe(true)
+  expect(frameDue({ ...base, count: SPIN_EVERY + 1 })).toBe(false)
+  // 고정하지 않았거나 실행 중이 아니면 다시 그리지 않는다(자동화 세션 화면이 멈춰야 Orca 가 끝난 것을 안다)
+  expect(frameDue({ ...base, pinned: false })).toBe(false)
+  expect(frameDue({ ...base, running: false })).toBe(false)
+  expect(frameDue({ ...base, pinned: false, waiting: true, count: 1 })).toBe(true)
 })
 
 test('gh 활성 계정', async () => {
