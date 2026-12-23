@@ -633,11 +633,13 @@ function jsonTitle(text: string): string {
 /** 명령 안에서 먼저 정한 셸 변수(`D=/tmp/x`·`export D=…`)를 뒤쪽의 `$D`·`${D}` 자리에 풀어 넣는다. */
 export function expandShellVars(command: string): string {
   const vars: Record<string, string> = {}
-  for (const m of command.matchAll(/(?:^|[\n;&]\s*)(?:export\s+)?([A-Za-z_]\w*)=("[^"\n]*"|'[^'\n]*'|[^\s;&|]+)/g)) {
+  // 따옴표 값은 여러 줄일 수 있다(M="제목\n\n본문" 처럼 커밋 메시지를 변수에 담는 경우). 큰따옴표 안 \" 는 글자로 본다
+  for (const m of command.matchAll(/(?:^|[\n;&]\s*)(?:export\s+)?([A-Za-z_]\w*)=("(?:[^"\\]|\\.)*"|'[^']*'|[^\s;&|]+)/g)) {
     const name = m[1] ?? ''
-    const v = (m[2] ?? '').replace(/^["']|["']$/g, '')
-    // 처음 정한 값만 쓰고, 괄호가 든 값(명령 치환·heredoc 속 다른 언어 코드)은 셸 변수로 보지 않는다
-    if (name in vars || /\$\(|`|[()[\]]/.test(v)) continue
+    const raw = m[2] ?? ''
+    const v = raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(["\\$`])/g, '$1') : raw.replace(/^'|'$/g, '')
+    // 처음 정한 값만 쓰고, 명령 치환이 든 값과 따옴표 없이 괄호가 든 값(heredoc 속 다른 언어 코드)은 셸 변수로 보지 않는다
+    if (name in vars || /\$\(|`/.test(v) || (!/^["']/.test(raw) && /[()[\]]/.test(v))) continue
     vars[name] = v.replace(/\$\{?(\w+)\}?/g, (all, n: string) => vars[n] ?? all)
   }
   return command.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (all, n: string) => vars[n] ?? all)

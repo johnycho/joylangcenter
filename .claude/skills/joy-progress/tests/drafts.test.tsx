@@ -202,6 +202,9 @@ test('명령 안에서 정한 셸 변수를 경로에 풀어 넣는다', async (
   expect(expandShellVars('X=$(pwd)\ncat $X/a')).toBe('X=$(pwd)\ncat $X/a')
   // 뒤에 나온 heredoc 속 Python 대입(D=sys.argv[1])은 셸 변수로 보지 않는다
   expect(expandShellVars("D=/tmp/s\npython3 - <<'EOF'\nD=sys.argv[1]\nEOF\ncurl -d @$D/a.json")).toContain('curl -d @/tmp/s/a.json')
+  // 여러 줄 따옴표 값(변수에 담은 커밋 메시지)도 끝까지 풀어 넣는다. 괄호가 있어도 따옴표 안이면 값이다
+  const multi = expandShellVars('M="fix: 제목 (#1)\n\nCo-Authored-By: A <a@x>"\ngit commit -q -m "$M"')
+  expect(commitMessageOf(multi)?.text).toBe('fix: 제목 (#1)\n\nCo-Authored-By: A <a@x>')
 })
 
 test('git commit -F $D/... 도 명령 안의 변수를 풀어 커밋 메시지 파일을 읽는다', async () => {
