@@ -1,7 +1,7 @@
-// 카드 복사 버튼: 그린 트리에서 테두리가 있는 상자(카드)마다 제목 줄 오른쪽에 [📋] 를 붙이고, 누르면 카드 글 전체를 복사한다.
+// 카드 복사 버튼: 그린 트리에서 테두리가 있는 상자(카드)마다 제목 줄 오른쪽에 [⧉ 복사] 를 붙이고, 누르면 카드 글 전체를 복사한다.
 // 여러 mod 가 같은 사본을 둔다. 특정 mod 에 대한 내용을 넣지 않는다.
 
-export const COPY_LABEL = '📋'
+export const COPY_LABEL = '⧉ 복사'
 
 type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown } | string | number | boolean | null | undefined | readonly Node[]
 type Element = { type: unknown; props?: Record<string, unknown>; children?: Node[] }

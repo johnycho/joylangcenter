@@ -354,7 +354,13 @@ async function isActiveNow($: Parameters<typeof recover>[0]): Promise<boolean> {
 /** 그린 결과의 카드마다 제목 줄 오른쪽에 복사 버튼을 붙인다(누르면 카드 글 전체를 그 화면 클립보드로). */
 function withCopy($: Dollar, e: unknown, out: unknown): any {
   try {
-    return withCopyButtons($.ui.resolve(e as never), out, (text, surface) => void $.ui.copy({ text, ...(surface ? { surface } : {}) } as never))
+    return withCopyButtons($.ui.resolve(e as never), out, (text, surface) => {
+      // 눌렀는지·복사됐는지 알 수 있게 결과를 알림으로 보인다
+      void $.ui
+        .copy({ text, ...(surface ? { surface } : {}) } as never)
+        .then(r => $.ui.toast(r.isCopied ? `⧉ 카드 글을 복사했습니다 (${text.split('\n').length}줄)` : `복사하지 못했습니다: ${r.reason ?? '알 수 없음'}`))
+        .catch(err => $.ui.toast(`복사하지 못했습니다: ${String(err)}`))
+    })
   } catch {
     return out
   }
@@ -439,7 +445,8 @@ export const register: Register = on => {
   })
 
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => withCopy($, e, await (async () => {
+  // 상태판·자동화 패널·상태 출력에는 복사 버튼을 붙이지 않는다
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // 이 mod 가 생기기 전부터 열려 있던 세션처럼 session.start 가 이 판정을 남기지 못했으면 세션 폴더로 다시 판단한다
     if (!((await read($, active)) || (await isActiveNow($))) || e.props.hasSurvey) return next(e)
     ensureTimers($)
@@ -470,10 +477,11 @@ export const register: Register = on => {
         {show && s && <JoyView ui={ui} s={s} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={frame} onClose={() => void (isPinned ? update($, pin, () => '') : update($, bandHidden, () => true))} />}
       </Box>
     )
-  })()))
+  })
 
   // /bot-status 결과 자리에 테두리 표로 그린다(상태가 바뀌면 다시 그림)
-  on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => withCopy($, e, await (async () => {
+  // 상태판·자동화 패널·상태 출력에는 복사 버튼을 붙이지 않는다
+  on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
     if (e.props.command !== STATUS_COMMAND || e.props.isErrored || !isPrintedOutput(e.props.text)) return next(e)
     const s = await read($, joy)
     if (!s) return next(e)
@@ -484,7 +492,7 @@ export const register: Register = on => {
         <JoyView ui={ui} s={s} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={await read($, tick)} />
       </Box>
     )
-  })()))
+  })
 
   on('agent.spawn', async ($, e, next) => {
     const r = await next(e)
