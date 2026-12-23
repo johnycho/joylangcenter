@@ -12,6 +12,7 @@ const VISITS = [
   {key: 'yangpyeong', name: '양평', lx: 0, ly: -3, anchor: 'middle'},
   {key: 'jecheon', name: '제천', lx: 3, ly: 2.6, anchor: 'start'},
   {key: 'chungju', name: '충주', lx: 0, ly: 6.4, anchor: 'middle'},
+  {key: 'danyang', name: '단양', lx: 3, ly: 2.6, anchor: 'start'},
 ] as const;
 
 /** 센터에서 목적지까지 위로 살짝 휘는 곡선 */
@@ -70,7 +71,7 @@ export default function ServiceAreaMap(): React.ReactElement {
   return (
     <div ref={ref} className={`${styles.map} ${seen ? styles.in : ''}`}>
       <svg viewBox="0 0 440 300" role="img" aria-labelledby="serviceAreaTitle" xmlns="http://www.w3.org/2000/svg">
-        <title id="serviceAreaTitle">조이 언어발달센터가 찾아가는 지역: 원주 전 지역, 횡성, 평창, 영월, 제천, 충주, 여주, 이천, 양평</title>
+        <title id="serviceAreaTitle">조이 언어발달센터가 찾아가는 지역: 원주 전 지역, 횡성, 평창, 영월, 제천, 단양, 충주, 여주, 이천, 양평</title>
         {/* 지도 도형은 한 번만 넣고 작은 지도와 확대 원에서 같이 쓴다. 스타일 클래스는 여기 원본에 단다 */}
         <defs>
           <path id="serviceAreaLand" className={styles.land} d={LAND_PATH} />
@@ -84,6 +85,7 @@ export default function ServiceAreaMap(): React.ReactElement {
             <path d={AREA_PATHS.yangpyeong} />
             <path d={AREA_PATHS.jecheon} />
             <path d={AREA_PATHS.chungju} />
+            <path d={AREA_PATHS.danyang} />
           </g>
           <clipPath id="serviceAreaClip">
             <circle cx={ZOOM.x} cy={ZOOM.y} r={ZOOM.r} />

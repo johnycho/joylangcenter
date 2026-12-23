@@ -376,7 +376,7 @@ export default function Home(): ReactNode {
           <section className="sec deep area"><div className="wrap">
             <div className="area2">
               <div>
-                <SectionHead eyebrow="SERVICE AREA" title={<>원주 전 지역부터<br />인근 8개 시·군까지</>} sub="센터에 오기 어려운 곳은 선생님이 직접 찾아갑니다." />
+                <SectionHead eyebrow="SERVICE AREA" title={<>원주 전 지역부터<br />인근 9개 시·군까지</>} sub="센터에 오기 어려운 곳은 선생님이 직접 찾아갑니다." />
               </div>
               <ServiceAreaMap />
             </div>
