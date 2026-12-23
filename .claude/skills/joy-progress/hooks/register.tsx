@@ -19,6 +19,7 @@ import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFin
 import { BoardHeader, buttonsWidth, collapseHint } from './header'
 import { EMPTY, Table, cellWidth, fitBoxWidth } from './table'
 import type { Cell, Col, Part, Ui } from './table'
+import { withCopyButtons } from './copy'
 
 type Dollar = EngineInterface
 
@@ -350,6 +351,15 @@ async function isActiveNow($: Parameters<typeof recover>[0]): Promise<boolean> {
   return isActive
 }
 
+/** 그린 결과의 카드마다 제목 줄 오른쪽에 복사 버튼을 붙인다(누르면 카드 글 전체를 그 화면 클립보드로). */
+function withCopy($: Dollar, e: unknown, out: unknown): any {
+  try {
+    return withCopyButtons($.ui.resolve(e as never), out, (text, surface) => void $.ui.copy({ text, ...(surface ? { surface } : {}) } as never))
+  } catch {
+    return out
+  }
+}
+
 export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
@@ -429,7 +439,7 @@ export const register: Register = on => {
   })
 
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => withCopy($, e, await (async () => {
     // 이 mod 가 생기기 전부터 열려 있던 세션처럼 session.start 가 이 판정을 남기지 못했으면 세션 폴더로 다시 판단한다
     if (!((await read($, active)) || (await isActiveNow($))) || e.props.hasSurvey) return next(e)
     ensureTimers($)
@@ -460,10 +470,10 @@ export const register: Register = on => {
         {show && s && <JoyView ui={ui} s={s} avail={Math.max(40, e.props.bodyColumns)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={frame} onClose={() => void (isPinned ? update($, pin, () => '') : update($, bandHidden, () => true))} />}
       </Box>
     )
-  })
+  })()))
 
   // /bot-status 결과 자리에 테두리 표로 그린다(상태가 바뀌면 다시 그림)
-  on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
+  on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => withCopy($, e, await (async () => {
     if (e.props.command !== STATUS_COMMAND || e.props.isErrored || !isPrintedOutput(e.props.text)) return next(e)
     const s = await read($, joy)
     if (!s) return next(e)
@@ -474,7 +484,7 @@ export const register: Register = on => {
         <JoyView ui={ui} s={s} avail={Math.max(40, (e.viewport?.columns ?? 120) - 2)} onRefresh={() => void manualRefresh($)} busy={await read($, refreshBusy)} frame={await read($, tick)} />
       </Box>
     )
-  })
+  })()))
 
   on('agent.spawn', async ($, e, next) => {
     const r = await next(e)
@@ -494,7 +504,7 @@ export const register: Register = on => {
   })
 
   // 리뷰 형식이 아닌 하위 에이전트 결과와 초안을 그 실행 기록 아래 카드로 보여 준다
-  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => withCopy($, e, await (async () => {
     const isMcp = e.props.tool.startsWith('mcp__') || e.props.tool === 'SendMessage'
     const blocked = blockedReason(e.props.isErrored, e.props.output)
     if (!/^(Agent|Write|Read|Edit|MultiEdit|Bash|ReportFindings)$/.test(e.props.tool) && !isMcp && !blocked) return next(e)
@@ -531,17 +541,17 @@ export const register: Register = on => {
         ))}
       </Box>
     )
-  })
+  })()))
 
   // 읽기·짧은 명령이 한 줄로 접히는 묶음 가운데 카드가 붙을 호출이 있으면 묶음을 펼친다
-  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => withCopy($, e, await (async () => {
     if (e.props.isExpanded || !(await read($, active))) return next(e)
     if (!e.props.calls.some(c => callNeedsCard(c.tool, c.input, /issue\.json$/))) return next(e)
     return next({ ...e, props: { ...e.props, isExpanded: true } })
-  })
+  })()))
 
   // Claude 본문 코드 블록·인용의 커밋 메시지·초안을 본문 아래 카드로 덧붙인다(본문은 엔진 그림 그대로)
-  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => withCopy($, e, await (async () => {
     if (e.props.isSummary || !(await read($, active))) return next(e)
     const found = parseAnswerDrafts(e.props.text)
     if (found.length === 0) return next(e)
@@ -557,10 +567,10 @@ export const register: Register = on => {
         ))}
       </Box>
     )
-  })
+  })()))
 
   // 하위 에이전트·teammate·다른 세션이 보낸 메시지는 접힌 한 줄 대신 본문을 펼친 카드로 그린다. 펼친 화면(ctrl+o)은 엔진 그대로 둔다
-  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => withCopy($, e, await (async () => {
     if (e.props.isExpanded || !(await read($, active))) return next(e)
     if (!e.props.from && !e.props.text.includes('<cross-session-message')) return next(e)
     const m = parseIncoming(e.props.text, e.props.from?.name ?? '', e.props.origin.kind)
@@ -580,5 +590,5 @@ export const register: Register = on => {
         ))}
       </Box>
     )
-  })
+  })()))
 }
