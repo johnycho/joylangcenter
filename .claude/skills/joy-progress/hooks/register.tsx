@@ -19,7 +19,8 @@ import { AgentResultCard, FindingsCard, IncomingCard, parseAgentResult, parseFin
 import { BoardHeader, buttonsWidth, collapseHint } from './header'
 import { EMPTY, Table, cellWidth, fitBoxWidth } from './table'
 import type { Cell, Col, Part, Ui } from './table'
-import { withCopyButtons } from './copy'
+import { COPIED_MS, keyOf, withCopyButtons } from './copy'
+import type { CopiedState } from './copy'
 
 type Dollar = EngineInterface
 
@@ -45,6 +46,8 @@ const agentResults = atom({ plugin: 'joy-progress', key: 'agentResults' } as con
 const spawned = atom({ plugin: 'joy-progress', key: 'spawned' } as const, [] as SpawnedAgent[])
 // 작업용 경로의 초안(작업 지시서·커밋 메시지·Jira·Confluence·메시지·마크다운). 같은 파일은 최신 것만
 const docs = atom({ plugin: 'joy-progress', key: 'docs' } as const, [] as DraftDoc[], { shape: 'docs-1' })
+// 방금 복사한 카드: 버튼 글자를 잠깐 ✓ 복사됨 으로 바꿔 보인다
+const copiedCard = atom({ plugin: 'joy-progress', key: 'copiedCard' } as const, null as CopiedState)
 
 async function saveAgentResult($: EngineInterface, a: { toolUseId: string; type: string; description: string }, text: string): Promise<void> {
   // 리뷰 형식(## Critical …)도 이 mod 에는 리뷰 카드가 따로 없으므로 결과 카드로 전부 펼친다
@@ -352,15 +355,26 @@ async function isActiveNow($: Parameters<typeof recover>[0]): Promise<boolean> {
 }
 
 /** 그린 결과의 카드마다 제목 줄 오른쪽에 복사 버튼을 붙인다(누르면 카드 글 전체를 그 화면 클립보드로). */
-function withCopy($: Dollar, e: unknown, out: unknown): any {
+async function withCopy($: Dollar, e: unknown, out: unknown): Promise<any> {
   try {
-    return withCopyButtons($.ui.resolve(e as never), out, (text, surface) => {
-      // 눌렀는지·복사됐는지 알 수 있게 결과를 알림으로 보인다
-      void $.ui
-        .copy({ text, ...(surface ? { surface } : {}) } as never)
-        .then(r => $.ui.toast(r.isCopied ? `⧉ 카드 글을 복사했습니다 (${text.split('\n').length}줄)` : `복사하지 못했습니다: ${r.reason ?? '알 수 없음'}`))
-        .catch(err => $.ui.toast(`복사하지 못했습니다: ${String(err)}`))
-    })
+    const copied = await read($, copiedCard)
+    return withCopyButtons(
+      $.ui.resolve(e as never),
+      out,
+      (text, surface) => {
+        const key = keyOf(text)
+        // 결과를 버튼 글자(잠깐)와 알림으로 보인다
+        void $.ui
+          .copy({ text, ...(surface ? { surface } : {}) } as never)
+          .then(async r => {
+            await update($, copiedCard, () => ({ key, ok: Boolean(r.isCopied) }))
+            $.ui.toast(r.isCopied ? `⧉ 카드 글을 복사했습니다 (${text.split('\n').length}줄)` : `복사하지 못했습니다: ${r.reason ?? '알 수 없음'}`)
+            $.clock.after(COPIED_MS, () => void update($, copiedCard, c => (c?.key === key ? null : c)))
+          })
+          .catch(err => $.ui.toast(`복사하지 못했습니다: ${String(err)}`))
+      },
+      copied,
+    )
   } catch {
     return out
   }
@@ -512,7 +526,7 @@ export const register: Register = on => {
   })
 
   // 리뷰 형식이 아닌 하위 에이전트 결과와 초안을 그 실행 기록 아래 카드로 보여 준다
-  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => withCopy($, e, await (async () => {
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => await withCopy($, e, await (async () => {
     const isMcp = e.props.tool.startsWith('mcp__') || e.props.tool === 'SendMessage'
     const blocked = blockedReason(e.props.isErrored, e.props.output)
     if (!/^(Agent|Write|Read|Edit|MultiEdit|Bash|ReportFindings)$/.test(e.props.tool) && !isMcp && !blocked) return next(e)
@@ -552,14 +566,14 @@ export const register: Register = on => {
   })()))
 
   // 읽기·짧은 명령이 한 줄로 접히는 묶음 가운데 카드가 붙을 호출이 있으면 묶음을 펼친다
-  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => withCopy($, e, await (async () => {
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => await withCopy($, e, await (async () => {
     if (e.props.isExpanded || !(await read($, active))) return next(e)
     if (!e.props.calls.some(c => callNeedsCard(c.tool, c.input, /issue\.json$/))) return next(e)
     return next({ ...e, props: { ...e.props, isExpanded: true } })
   })()))
 
   // Claude 본문 코드 블록·인용의 커밋 메시지·초안을 본문 아래 카드로 덧붙인다(본문은 엔진 그림 그대로)
-  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => withCopy($, e, await (async () => {
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => await withCopy($, e, await (async () => {
     if (e.props.isSummary || !(await read($, active))) return next(e)
     const found = parseAnswerDrafts(e.props.text)
     if (found.length === 0) return next(e)
@@ -578,7 +592,7 @@ export const register: Register = on => {
   })()))
 
   // 하위 에이전트·teammate·다른 세션이 보낸 메시지는 접힌 한 줄 대신 본문을 펼친 카드로 그린다. 펼친 화면(ctrl+o)은 엔진 그대로 둔다
-  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => withCopy($, e, await (async () => {
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => await withCopy($, e, await (async () => {
     if (e.props.isExpanded || !(await read($, active))) return next(e)
     if (!e.props.from && !e.props.text.includes('<cross-session-message')) return next(e)
     const m = parseIncoming(e.props.text, e.props.from?.name ?? '', e.props.origin.kind)

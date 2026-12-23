@@ -55,6 +55,7 @@ export type SpawnedAgent = { agentId: string; toolUseId: string; type: string; d
 declare module 'claude-code' {
   interface PluginState {
     'joy-progress': {
+      copiedCard: { key: string; ok: boolean } | null
       joy: Shaped<JoyState | null>
       /** 사용자 선택·승인을 기다리는 동안의 안내 글, 없으면 빈 문자열 */
       waiting: string
