@@ -1,14 +1,17 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BUSY_FRAMES, BUSY_LABEL, CLOSE_LABEL, REFRESH_LABEL, busyLabelOf, buttonsWidth, collapseHint, textWidth } from '../hooks/header'
+import { BUSY_FRAMES, BUSY_LABEL, CLOSE_LABEL, REFRESH_LABEL, busyLabelOf, buttonsWidth, collapseHint, refreshLabelOf, textWidth } from '../hooks/header'
 
 test('머리글 버튼: 늘 아이콘만, 새로고침 중에도 버튼 영역 폭이 같다', async () => {
   expect(textWidth('가a✅')).toBe(5)
   expect(REFRESH_LABEL.trimEnd()).toBe('🔄')
   expect(CLOSE_LABEL).toBe('✕')
   expect(BUSY_LABEL).toBe('⏳')
-  // 새로고침 버튼은 ✕ 처럼 이름 양옆 빈칸이 같다(이름 뒤 빈칸 없음)
   expect(REFRESH_LABEL).toBe('🔄')
+  // 🔄 와 모래시계는 둘 다 두 칸이라 빈칸 없이 버튼 폭과 좌우 여백이 같다
+  expect(refreshLabelOf(false, 0)).toBe('🔄')
+  expect(textWidth(refreshLabelOf(false, 0))).toBe(textWidth(refreshLabelOf(true, 0)))
+  expect(textWidth(refreshLabelOf(true, 4))).toBe(textWidth(refreshLabelOf(true, 0)))
   // 버튼 둘(이름 + 네 칸)을 사이 빈칸 없이 붙인다
   // 버튼 영역은 새로고침 중 ⏳ 가 들어가는 폭으로 고정
   expect(buttonsWidth(true)).toBe(textWidth(BUSY_LABEL) + 4 + textWidth(CLOSE_LABEL) + 4)

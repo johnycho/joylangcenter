@@ -8,8 +8,9 @@ export type Cell = Part | { parts: Part[] } | { lines: Part[][] }
 /**
  * 표 열: `width` 는 내용이 없을 때의 폭(내용이 있으면 내용 폭을 쓴다), `max` 는 내용이 길어도 넘지 않을 폭,
  * `min` 은 줄일 수 있는 한계, `drop` 은 폭이 모자랄 때 숨기는 순서(큰 수부터, 없으면 숨기지 않음).
+ * `align` 이 `center` 면 머리글과 칸 글을 열 폭 가운데에 둔다(없으면 왼쪽).
  */
-export type Col = { title: string; width: number; min?: number; max?: number; drop?: number }
+export type Col = { title: string; width: number; min?: number; max?: number; drop?: number; align?: 'center' }
 
 const GAP_MIN = 1
 /** 열에 max 를 따로 주지 않으면 내용 폭만큼 넓힌다(화면이 모자랄 때만 layoutColumns 가 줄인다) */
@@ -152,6 +153,7 @@ export function Table({ ui, cols, rows, avail, ruleBefore }: { ui: Ui; cols: Col
   const slack = rows.reduce((n, r) => Math.max(n, wideCount(r)), 0)
   const { shown, widths, gap } = layoutColumns(measureColumns(cols, rows), Math.max(10, avail - slack))
   // 입력창 위 영역은 노드 수·깊이·크기 한도가 있어, 칸은 너비를 정한 Box 하나와 그 안의 글자만으로 그린다
+  const justifyOf = (ci: number) => (cols[ci]?.align === 'center' ? 'center' : undefined)
   const partsLine = (parts: Part[], isHead: boolean) =>
     mergeParts(parts.length > 0 ? parts : [{ text: '' }]).map((p, i) => {
       const text = (
@@ -178,13 +180,13 @@ export function Table({ ui, cols, rows, avail, ruleBefore }: { ui: Ui; cols: Col
           const lines = linesOf(cells[ci])
           const cell =
             lines.length === 1 ? (
-              <Box key={`c${String(ci)}`} flexDirection="row" width={widths[k]} flexShrink={0}>
+              <Box key={`c${String(ci)}`} flexDirection="row" width={widths[k]} flexShrink={0} justifyContent={justifyOf(ci)}>
                 {partsLine(lines[0] ?? [], isHead)}
               </Box>
             ) : (
               <Box key={`c${String(ci)}`} flexDirection="column" width={widths[k]} flexShrink={0}>
                 {lines.map((parts, row) => (
-                  <Box key={String(row)} flexDirection="row">
+                  <Box key={String(row)} flexDirection="row" justifyContent={justifyOf(ci)}>
                     {partsLine(parts, isHead)}
                   </Box>
                 ))}

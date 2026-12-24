@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { fitColumnWidths, structureText, wrapToWidth } from '../hooks/markdown'
+import { fitColumnWidths, parseMarkdown, structureText, wrapToWidth } from '../hooks/markdown'
 import { cellWidth } from '../hooks/table'
 
 // 한 줄로 길게 이어 쓴 질문·완료 보고를 꼬리표·번호 목록·문장 줄로 나눈다
@@ -75,4 +75,18 @@ test('꼬리표 없는 여러 문장은 목록으로, 괄호 밖 쉼표로 길�
       '- 테스트는 283 중 281 통과했고 커밋은 하지 않았습니다.',
     ].join('\n'),
   )
+})
+
+test('[라벨] 절: 첫 절 말고는 앞에 빈 줄, 라벨은 굵게, 링크와 한 글자 체크 표시는 절로 보지 않는다', async () => {
+  const blocks = parseMarkdown('[목표] 무엇을 한다\n[대상] 어디\n[할 일]\n1. 첫째\n2. 둘째\n[범위] 이 파일만')
+  expect(blocks.map(b => b.kind)).toEqual(['para', 'blank', 'para', 'blank', 'para', 'list', 'list', 'blank', 'para'])
+  expect(blocks[0]).toEqual({ kind: 'para', text: '**[목표]** 무엇을 한다' })
+  expect(blocks[4]).toEqual({ kind: 'para', text: '**[할 일]**' })
+  // 이미 빈 줄이 있으면 하나만
+  expect(parseMarkdown('[목표] a\n\n[대상] b').map(b => b.kind)).toEqual(['para', 'blank', 'para'])
+  // 문단 중간 뒤에 오는 절도 띄운다
+  expect(parseMarkdown('앞 문장\n[보고] 결과').map(b => b.kind)).toEqual(['para', 'blank', 'para'])
+  // 마크다운 링크·한 글자 대괄호는 그대로
+  expect(parseMarkdown('[문서](https://example.com) 참고')[0]).toEqual({ kind: 'para', text: '[문서](https://example.com) 참고' })
+  expect(parseMarkdown('[x] 완료')[0]).toEqual({ kind: 'para', text: '[x] 완료' })
 })

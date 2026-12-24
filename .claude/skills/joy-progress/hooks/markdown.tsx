@@ -38,7 +38,13 @@ const plain = (text: string) => parseInline(text).map(s => s.text).join('')
 const cellsOf = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
 const isSeparator = (line: string) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(line)
 
-/** 마크다운 글을 그릴 블록 목록으로 나눈다. 연속 빈 줄은 하나로, 헤딩 앞에는 빈 줄 하나를 둔다. */
+/** 줄 맨 앞 `[라벨]` 절 머리(작업 지시서의 `[목표]` 등). 라벨은 2~12자, 바로 뒤가 `(` 인 마크다운 링크는 아니다. */
+const SECTION = /^\s*\[([^\]\s][^\]\n]{1,11})\](?!\()(.*)$/
+
+/**
+ * 마크다운 글을 그릴 블록 목록으로 나눈다. 연속 빈 줄은 하나로, 헤딩 앞에는 빈 줄 하나를 둔다.
+ * 줄 맨 앞 `[라벨]` 로 시작하는 문단은 절로 보아 앞에 빈 줄을 두고 라벨을 굵게 그린다.
+ */
 export function parseMarkdown(text: string): Block[] {
   const lines = text.replace(/\r/g, '').split('\n')
   const blocks: Block[] = []
@@ -89,6 +95,13 @@ export function parseMarkdown(text: string): Block[] {
       const box = (li[3] ?? '').match(/^\[([ xX])\]\s+(.*)$/)
       const bullet = box ? (box[1] === ' ' ? '☐' : '☑') : /\d/.test(mark) ? mark : depth === 0 ? '•' : '◦'
       push({ kind: 'list', depth, bullet, text: box ? box[2] ?? '' : li[3] ?? '' })
+      continue
+    }
+    const sec = line.match(SECTION)
+    if (sec) {
+      const prev = blocks[blocks.length - 1]
+      if (prev && prev.kind !== 'blank') blocks.push({ kind: 'blank' })
+      push({ kind: 'para', text: `**[${sec[1] ?? ''}]**${sec[2] ?? ''}` })
       continue
     }
     push({ kind: 'para', text: line.trim() })
@@ -244,7 +257,8 @@ export function structureText(text: string): string {
 /** 카드 제목 아래 흐린 가로선. 빈 줄보다 덜 떨어져 보이게 제목과 본문을 나눈다(width 는 카드 안쪽 폭). */
 export function CardRule({ ui, width = 76 }: { ui: Ui; width?: number }) {
   const { Text } = ui
-  return <Text color="inactive">{'┄'.repeat(Math.max(4, Math.min(width, 160)))}</Text>
+  // 넘긴 폭(테두리 안쪽 폭) 끝까지 긋는다
+  return <Text color="inactive">{'┄'.repeat(Math.max(4, width))}</Text>
 }
 
 /** 블록이 차지하는 대략의 줄 수(자르기 기준). */

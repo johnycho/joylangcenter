@@ -381,9 +381,9 @@ function JoyView({ ui, s, avail, onRefresh, onClose, busy, frame, spin }: { ui: 
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={warnings.length > 0 ? 'warning' : 'claude'} paddingLeft={1} width={outer}>
       <BoardHeader ui={ui} title={title} onRefresh={onRefresh} onClose={onClose} busy={busy} frame={frame} />
-      <CardRule ui={ui} width={outer - 4} />
-      <Box flexDirection="column" gap={1}>
-      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 4} cols={COLS} rows={rows} ruleBefore={s.automations.map(a => !isFallbackName(a.name))} />}
+      <CardRule ui={ui} width={outer - 3} />
+      <Box flexDirection="column" gap={1} marginTop={1}>
+      {rows.length === 0 ? <Text color="subtle">없음</Text> : <Table ui={ui} avail={outer - 3} cols={COLS} rows={rows} ruleBefore={s.automations.map(a => !isFallbackName(a.name))} />}
       {warnings.map(w => (
         <Text key={w.text} color={w.color} bold={w.bold} wrap="wrap">
           {w.text}

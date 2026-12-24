@@ -76,3 +76,8 @@ test('행 묶음 구분선: 지정한 묶음 경계, 지정이 없으면 여러 
   expect(groupRules(one, [true, false])).toEqual([false, false])
   expect(groupRules(multi, [false, false, true])).toEqual([false, false, true])
 })
+
+test('가운데 정렬 열도 폭 계산은 같다', async () => {
+  const cols = [{ title: '상태', width: 4, min: 2, align: 'center' as const }, { title: '레포', width: 10 }]
+  expect(measureColumns(cols, [[{ text: '⏳' }, { text: 'rms-server' }]]).map(c => c.align)).toEqual(['center', undefined])
+})
