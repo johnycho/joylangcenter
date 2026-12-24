@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 70">
+  <defs>
+    <g id="sprig" stroke-linecap="round" fill="none">
+      <path stroke="#133e30" stroke-width="5" d="M0 0Q24 0 54 9"/>
+      <path stroke="#205742" stroke-width="4" d="M0 0l18-9M5 0l18 11M12 1l19-10M14 2l15 13M19 3l21-8M23 4l16 12M30 5l20-5M32 6l14 10M39 7l16-4M42 7l11 7"/>
+      <path stroke="#4b8960" stroke-width="2" d="M2 0l16-6M10 0l17 7M15 1l17-6M21 3l14 8M29 4l15-6M35 6l14 6M41 7l14-2"/>
+      <path stroke="#a4bd86" stroke-width="1.3" d="M15 1l14 1M28 4l11-2M37 6l9 4"/>
+    </g>
+    <g id="branch">
+      <use href="#sprig" transform="rotate(22)"/>
+      <use href="#sprig" transform="rotate(-19)"/>
+      <use href="#sprig"/>
+    </g>
+    <g id="half">
+      <use href="#branch" transform="translate(-8 2) rotate(11)"/>
+      <use href="#branch" transform="translate(20 9) rotate(10)"/>
+      <use href="#branch" transform="translate(48 17) rotate(5)"/>
+      <use href="#branch" transform="translate(78 22) rotate(2)"/>
+      <use href="#branch" transform="translate(107 25) rotate(-2)"/>
+      <use href="#branch" transform="translate(136 28) rotate(-6)"/>
+    </g>
+    <radialGradient id="glow"><stop stop-color="#fff9b7"/><stop offset=".42" stop-color="#ffc048" stop-opacity=".65"/><stop offset="1" stop-color="#ff9c32" stop-opacity="0"/></radialGradient>
+    <g id="bulb">
+      <circle r="14" fill="url(#glow)"/>
+      <circle r="4" fill="#fff3ac"/><circle r="2.4" fill="white"/>
+    </g>
+    <g id="berry" fill="#c63736">
+      <circle cx="-5" cy="-2" r="5"/><circle cx="5" cy="-2" r="5"/><circle cy="5" r="5" fill="#ec5040"/>
+      <path fill="#ffb193" d="M-8-5h3v2h-3zM3-5h3v2H3zm-6 7h3v2h-3z"/>
+    </g>
+  </defs>
+  <use href="#half"/><use href="#half" transform="translate(360) scale(-1 1)"/>
+  <use href="#berry" x="64" y="24"/><use href="#berry" x="292" y="25"/>
+  <path d="M180 18v17" stroke="#ecc161" stroke-width="2"/>
+  <path d="m180 31 5 10 12 2-9 8 2 12-10-6-10 6 2-12-9-8 12-2Z" fill="#f5ba43" stroke="#ffe495" stroke-width="2"/>
+  <use href="#bulb" x="16" y="14"/><use href="#bulb" x="97" y="28"/><use href="#bulb" x="215" y="37"/><use href="#bulb" x="322" y="17"/>
+  <use href="#bulb" x="42" y="13"/><use href="#bulb" x="141" y="36"/><use href="#bulb" x="257" y="22"/><use href="#bulb" x="349" y="6"/>
+</svg>

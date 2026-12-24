@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 70">
+  <defs>
+    <radialGradient id="g"><stop stop-color="#fffed2"/><stop offset="1" stop-color="#ffad48" stop-opacity="0"/></radialGradient>
+    <g id="ray"><circle r="23" fill="url(#g)"/><path fill="#fff" d="M0-13 2-2 11 0 2 2 0 13-2 2-11 0-2-2Z"/></g>
+  </defs>
+  <use href="#ray" x="90" y="34"/><use href="#ray" x="270" y="36"/><use href="#ray" x="180" y="22"/>
+</svg>

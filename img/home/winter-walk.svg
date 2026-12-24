@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 98">
+  <style>
+    @media(prefers-reduced-motion:no-preference){
+      .a,.b,.c{animation:waddle .6s ease-in-out infinite alternate}
+      .a{transform-origin:70px 89px}.b{transform-origin:176px 89px;animation-delay:-.4s}.c{transform-origin:278px 89px;animation-delay:-.8s}
+    }
+    @keyframes waddle {from{transform:rotate(-9deg)}50%{transform:translateY(-6px)}to{transform:rotate(9deg)}}
+  </style>
+  <defs>
+    <symbol id="bird" viewBox="0 0 84 94">
+      <path d="M16 89Q27 74 38 87Q43 77 61 89Z" fill="#ffab32" stroke="#ffa429" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M22 45Q6 43 1 68Q18 69 22 59M58 45Q83 43 83 65Q66 67 58 59" fill="#19385e"/>
+      <rect x="12" y="11" width="59" height="76" rx="29" fill="#203e60"/>
+      <ellipse cx="38" cy="61" rx="22" ry="23" fill="#eaf3fc"/>
+      <path d="M15 35Q17 20 35 28Q55 17 59 36Q60 52 36 52Q14 51 15 35" fill="#fff"/>
+      <circle cx="25" cy="36" r="3.7"/><circle cx="45" cy="36" r="3.7"/>
+      <path d="M24 43Q35 35 43 43L34 48Z" fill="#ffb038"/>
+      <path d="M17 52Q39 59 67 52M54 55 64 70" stroke="currentColor" stroke-width="9" stroke-linecap="round" fill="none"/>
+      <path d="M11 22Q35-20 69 20Z" fill="currentColor"/><rect x="10" y="17" width="60" height="8" rx="3" fill="#ffe6a6"/>
+    </symbol>
+  </defs>
+  <g class="a"><use href="#bird" x="28" y="4" width="84" height="94" color="#d83c46"/></g>
+  <g class="b"><use href="#bird" x="139" y="17" width="72" height="81" color="#208580"/></g>
+  <g class="c"><use href="#bird" x="246" y="25" width="64" height="73" color="#f2a029"/></g>
+</svg>

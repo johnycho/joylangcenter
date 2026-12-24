@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs><linearGradient id="silk" x2=".2" y2="1"><stop stop-color="#fa755b"/><stop offset="1" stop-color="#b82239"/></linearGradient></defs>
+  <path d="m18 20-6-14 11 2 9-6 10 6 10-2-6 14C74 46 57 61 32 61S-10 46 18 20" fill="url(#silk)"/>
+  <path d="M18 22 14 9 23 10 32 5 42 10 50 9 46 22" stroke="#ffd067" stroke-width="3" fill="none"/>
+  <path d="M7 36Q13 52 32 55Q51 52 57 36Q64 62 32 62T7 36" fill="#147779"/>
+  <path d="M16 20Q32 26 48 20M32 22Q3 5 14 24Q17 30 32 22Q61 5 50 24Q47 30 32 22L19 37M32 22 46 37" fill="none" stroke="#ffda7b" stroke-width="3"/>
+  <path d="M32 27 46 41 32 55 18 41Z" fill="#ffe29e"/>
+  <path d="M32 32 41 41 32 50 23 41Z" fill="#b82942"/>
+  <circle cx="32" cy="41" r="4" fill="#fff1cf"/>
+</svg>

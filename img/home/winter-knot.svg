@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 86 90">
+  <g stroke="#d4a459" stroke-width="2" fill="none">
+    <path d="M25 0v21M61 0v39"/>
+    <path d="M25 11C2 3 4 30 25 20C47 30 49 3 25 11ZM61 29C40 20 41 48 61 38C82 48 84 20 61 29Z"/>
+  </g>
+  <g id="pendant">
+    <path fill="#137978" d="M25 39 17 67Q25 70 33 67Z"/>
+    <path fill="#c6384d" stroke="#efc67f" stroke-width="2" d="M25 12 40 27 25 42 10 27Z"/>
+    <path fill="#ffe89d" d="M25 19 33 27 25 35 17 27Z"/>
+    <circle cx="25" cy="27" r="4" fill="#267677"/>
+    <rect x="20" y="41" width="10" height="6" rx="3" fill="#ffc56f"/>
+  </g>
+  <use href="#pendant" x="36" y="18"/>
+</svg>
