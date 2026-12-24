@@ -1,0 +1,423 @@
+/*
+ * 시즌 장식 공통 모양(SeasonalTheme 이 붙이는 .season-decor)과 시즌 전용 CSS 장식.
+ * 시즌 전용 규칙은 html[data-season='<시즌 id>'] 로 시작한다(SeasonalTheme 이 html 에 단다).
+ */
+
+.season-decor {
+  pointer-events: none;
+  user-select: none;
+  line-height: 1;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  font-weight: normal;
+  letter-spacing: 0;
+}
+
+/* 글자 뒤에 이어 붙는 작은 장식 */
+.season-decor--after {
+  display: inline-block;
+  margin-left: 0.4em;
+  font-size: 1.1em;
+  vertical-align: -0.08em;
+  transform-origin: 50% 90%;
+  animation: season-sway 3.2s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+/* 요소 위 모서리 빈 곳의 큰 장식 */
+.season-decor--top-right,
+.season-decor--top-left {
+  position: absolute;
+  top: -0.2em;
+  font-size: clamp(34px, 4.6vw, 60px);
+  opacity: 0.95;
+  transform: rotate(var(--tilt, 0deg));
+  animation: season-bob 4.5s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+  filter: drop-shadow(0 8px 10px rgba(120, 80, 20, 0.18));
+}
+.season-decor--top-right {
+  right: 40px;
+}
+.season-decor--top-left {
+  left: 40px;
+}
+
+@keyframes season-sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes season-bob {
+  0%, 100% { transform: translateY(0) rotate(var(--tilt, 0deg)); }
+  50% { transform: translateY(-6px) rotate(var(--tilt, 0deg)); }
+}
+
+@media (max-width: 700px) {
+  .season-decor--desktop {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-decor {
+    animation: none !important;
+  }
+}
+
+html[data-season='christmas'] {
+  --winter-lights: url('/img/home/christmas-lights.svg');
+  --winter-sparkles: url('/img/home/christmas-sparkles.svg');
+  --winter-sleigh: url('/img/home/christmas-sleigh.svg');
+  --winter-herd: url('/img/home/christmas-herd.svg');
+  --winter-story: url('/img/home/christmas-story.svg');
+  --winter-hills: url('/img/home/christmas-hills.webp');
+  --winter-baubles: url('/img/home/christmas-baubles.svg');
+  --winter-bells: url('/img/home/christmas-bells.svg');
+  --winter-sprig: url('/img/home/christmas-sprig.svg');
+}
+
+html[data-season='newyear'] {
+  --winter-lights: url('/img/home/winter-garland.svg');
+  --winter-sparkles: url('/img/home/winter-glints.svg');
+  --winter-sleigh: url('/img/home/winter-sled.svg');
+  --winter-herd: url('/img/home/winter-walk.svg');
+  --winter-story: url('/img/home/winter-story.svg');
+  --winter-hills: url('/img/home/winter-dawn.webp');
+  --winter-baubles: url('/img/home/winter-knot.svg');
+  --winter-bells: url('/img/home/winter-pouch.svg');
+  --winter-sprig: url('/img/home/winter-blossom.svg');
+}
+
+/* 소제목 원래 위치는 그대로 두고 옆 여백에만 장식을 둔다. */
+html[data-winter] .joyHome .eyebrow > span {
+  position: relative;
+}
+
+html[data-winter] .joyHome .eyebrow > span::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 7px);
+  width: 2em;
+  height: 2em;
+  margin-top: -1em;
+  background: url('/img/home/christmas-marks.svg') var(--mark, 0%) center / 700% 100% no-repeat;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+html[data-winter] .joyHome .deep { --mark: calc(100% / 6); --motion: joy-glow 5s -2s; }
+html[data-winter] .joyHome .assess { --mark: calc(200% / 6); --motion: joy-swing 7s -4s; }
+html[data-winter] .joyHome .space { --mark: 50%; }
+html[data-winter] .joyHome .faqs { --mark: calc(400% / 6); --motion: joy-crystal 7s -6s; }
+html[data-winter] .joyHome .area { --mark: 100%; --motion: none; }
+
+@keyframes joy-glow {
+  50% { opacity: 0.5; }
+}
+@keyframes joy-swing {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+@keyframes joy-crystal {
+  50% { transform: rotate(30deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-winter] .joyHome .eyebrow > span::after {
+    animation: var(--motion, none) ease-in-out infinite;
+  }
+  html[data-winter] .joyHome .assess .eyebrow > span::after {
+    transform-origin: 50% 10%;
+  }
+  /* 트리 꼭대기의 작은 불빛 */
+  html[data-season='christmas'] .joyHome .space .eyebrow > span::before {
+    content: '';
+    position: absolute;
+    left: calc(100% + 7px + 1em);
+    top: calc(50% - 0.7em);
+    z-index: 1;
+    width: 4px;
+    height: 4px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: #fff5b9;
+    box-shadow: 0 0 5px 2px #ffcf67;
+    animation: joy-glow 4s ease-in-out infinite;
+    pointer-events: none;
+  }
+}
+
+/* 치료 카드에는 인물 없이 장식만 얹는다. */
+html[data-winter] .joyHome .fcard {
+  position: relative;
+}
+html[data-winter] .joyHome .fcard:is(:first-child, :nth-child(3), :nth-child(4), :nth-child(6))::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+html[data-season='newyear'] .joyHome .fcard:first-child::before {
+  inset: 0 0 auto;
+  height: clamp(14px, 2vw, 21px);
+  border-radius: 20px 20px 0 0;
+  background: var(--winter-lights) center top / auto 100% repeat-x;
+}
+html[data-season='christmas'] .joyHome .fcard:first-child::before {
+  top: 4px;
+  right: 4%;
+  width: clamp(32px, 5vw, 62px);
+  aspect-ratio: 1;
+  background: url('/img/home/christmas-wreath.svg') center / contain no-repeat;
+  transform-origin: 50% 10%;
+}
+html[data-season='christmas'] .joyHome .fcard:nth-child(5)::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4%;
+  width: clamp(30px, 4vw, 52px);
+  aspect-ratio: 84 / 98;
+  background: url('/img/home/christmas-tree.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+html[data-winter] .joyHome .fcard:nth-child(3)::before {
+  top: 0;
+  right: 6%;
+  width: clamp(24px, 4vw, 54px);
+  aspect-ratio: 108 / 112;
+  background: var(--winter-baubles) center / contain no-repeat;
+  transform-origin: top;
+}
+html[data-winter] .joyHome .fcard:nth-child(4)::before {
+  top: 9px;
+  right: 6%;
+  width: clamp(23px, 3vw, 40px);
+  aspect-ratio: 1;
+  background: var(--winter-bells) center / contain no-repeat;
+}
+html[data-winter] .joyHome .fcard:nth-child(6)::before {
+  top: 10px;
+  right: 5%;
+  width: clamp(26px, 4vw, 48px);
+  aspect-ratio: 1;
+  background: var(--winter-sprig) center / contain no-repeat;
+  transform: rotate(-28deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-season='christmas'] .joyHome .fcard:first-child::before,
+  html[data-winter] .joyHome .fcard:nth-child(3)::before {
+    animation: joy-swing 6s ease-in-out infinite;
+  }
+  html[data-winter] .joyHome .fcard:nth-child(4)::before {
+    animation: joy-bell-glow 4s ease-in-out infinite;
+  }
+}
+
+html[data-season='newyear'] .joyHome .fcard:nth-child(6)::before {
+  background-image: url('/img/home/winter-kite.svg');
+  transform: rotate(8deg);
+}
+html[data-season='newyear'] .joyHome :is(.deep, .location) .eyebrow > span::after {
+  background: url('/img/home/winter-sun.svg') center / contain no-repeat;
+}
+html[data-season='newyear'] .joyHome .assess .eyebrow > span::after {
+  background: var(--winter-bells) center / contain no-repeat;
+}
+html[data-season='newyear'] .joyHome .space .eyebrow > span::after {
+  background: url('/img/home/winter-kite.svg') center / contain no-repeat;
+}
+
+/* 흰 섹션의 영문 소제목 옆에 솔가지 한 줄기 */
+html[data-winter] .joyHome :is(.worry, .rec, .proc, .crew, .col) .eyebrow > span::after {
+  width: 3em;
+  height: 1.5em;
+  margin-top: -.75em;
+  background: var(--winter-sprig) center / contain no-repeat;
+}
+
+html[data-winter] .joyHome :is(.assess, .faqs, .col) {
+  position: relative;
+}
+html[data-winter] .joyHome :is(.assess, .faqs, .col)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: max(2%, (100% - 1140px) / 2);
+  width: clamp(64px, 7vw, 96px);
+  aspect-ratio: 108 / 112;
+  background: var(--winter-baubles) center / contain no-repeat;
+  pointer-events: none;
+}
+
+@media (max-width: 820px) {
+  html[data-winter] .joyHome :is(.assess, .faqs, .col)::before {
+    width: clamp(32px, 10vw, 54px);
+    right: 2%;
+  }
+}
+
+/* 본문 그리드 위 여백에 순록을 배치한다. */
+html[data-winter] .joyHome :is(.reclist, .jhCrew) {
+  position: relative;
+}
+html[data-winter] .joyHome :is(.reclist, .jhCrew)::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  right: 4%;
+  pointer-events: none;
+  width: min(16vw, 176px);
+  aspect-ratio: 360 / 98;
+  background: var(--winter-herd) center / contain no-repeat;
+}
+@media (max-width: 820px) {
+  html[data-winter] .joyHome :is(.reclist, .jhCrew)::before {
+    width: 80px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-winter] .joyHome :is(.assess, .faqs, .col)::before {
+    animation: joy-swing 7s ease-in-out infinite;
+    transform-origin: 50% 0;
+  }
+  html[data-winter] .joyHome .col::before {
+    animation-delay: -3s;
+  }
+}
+
+/* 순록은 공놀이를 하고 선생님 소개에서는 산타가 선물을 건넨다. */
+html[data-season='christmas'] .joyHome .reclist::before {
+  width: clamp(102px, 14vw, 174px);
+  aspect-ratio: 322 / 118;
+  bottom: calc(100% - 3px);
+  z-index: 1;
+}
+html[data-season='christmas'] .joyHome .jhCrew::before {
+  width: clamp(76px, 10vw, 130px);
+  aspect-ratio: 240 / 126;
+  background-image: url('/img/home/christmas-gift.svg');
+  right: 1%;
+  bottom: calc(100% - 8px);
+  z-index: 1;
+}
+html[data-season='christmas'] .joyHome .proc2pic {
+  position: relative;
+}
+html[data-season='christmas'] .joyHome .proc2pic::after {
+  content: '';
+  position: absolute;
+  right: clamp(-104px, (1080px - 100vw) / 2, -10px);
+  bottom: -18px;
+  width: clamp(114px, 13vw, 192px);
+  aspect-ratio: 180 / 248;
+  background: url('/img/home/christmas-grand-tree.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+html[data-season='christmas'] .joyHome .faqs::before {
+  top: 16px;
+  width: clamp(86px, 15vw, 194px);
+  aspect-ratio: 268 / 106;
+  background-image: var(--winter-sleigh);
+  animation: none;
+}
+@media (max-width: 820px) {
+  html[data-season='christmas'] .joyHome .proc2pic::after {
+    width: clamp(74px, 22vw, 136px);
+    right: -10px;
+    bottom: -12px;
+  }
+  html[data-season='christmas'] .joyHome .faqs::before {
+    top: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-season='christmas'] .joyHome .faqs::before {
+    animation: joy-sleigh-float 5s ease-in-out infinite;
+  }
+}
+@keyframes joy-sleigh-float {
+  50% { transform: translate(-9%, -8%) rotate(-4deg); }
+}
+
+@keyframes joy-herd-run {
+  0%, 100% { opacity: 0; }
+  14%, 82% { opacity: 1; }
+  from { transform: translateX(0); }
+  to { transform: translateX(max(-24vw, -300px)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-season='newyear'] .joyHome :is(.reclist, .jhCrew)::before {
+    animation: joy-herd-run 8s linear -2s infinite;
+  }
+  html[data-season='newyear'] .joyHome .jhCrew::before { animation-delay: -6s; }
+}
+
+@keyframes joy-bell-glow {
+  0%, 100% { filter: drop-shadow(0 0 1px #ffcf6b00); }
+  50% { filter: drop-shadow(0 0 4px #ffcf6bb3); }
+}
+
+/* WHY JOY의 본문 뒤로 눈 언덕이 이어진다. 불빛 좌표는 같은 비율의 사진을 따른다. */
+html[data-winter] .joyHome .deep:not(.area) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+html[data-winter] .joyHome .deep:not(.area)::before,
+html[data-winter] .joyHome .deep:not(.area)::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: min(88%, 1130px);
+  aspect-ratio: 2.5;
+  background: var(--winter-hills) center / 100% 100% no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 44%), linear-gradient(#000 49%, transparent 80%);
+  mask-composite: intersect;
+}
+html[data-season='christmas'] .joyHome .deep:not(.area)::after {
+  background:
+    radial-gradient(circle at 53.4% 54%, #ffb6369c, transparent 5%),
+    radial-gradient(circle at 70% 44.5%, #ffcc7a99, transparent 4%),
+    radial-gradient(circle at 83.4% 48%, #ffbe4bcc, transparent 6%),
+    radial-gradient(circle at 62% 48%, #ffe09b80, transparent 5%);
+  mix-blend-mode: screen;
+}
+@media (max-width: 1050px) {
+  html[data-winter] .joyHome .deep:not(.area)::before,
+  html[data-winter] .joyHome .deep:not(.area)::after {
+    width: 78%;
+    top: 8%;
+  }
+}
+@media (max-width: 820px) {
+  html[data-winter] .joyHome .deep:not(.area)::before,
+  html[data-winter] .joyHome .deep:not(.area)::after {
+    width: min(100%, 490px);
+    top: 71%;
+    transform: translateY(-50%);
+    mask-image: linear-gradient(transparent 10%, #0003 34%, #000a 50%, #0006 56%, transparent 74%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-winter] .joyHome .deep:not(.area)::after {
+    animation: window-light 4.6s ease-in-out infinite;
+  }
+}
+@keyframes window-light {
+  0%, 100% { opacity: .08; }
+  47% { opacity: .94; }
+  64% { opacity: .48; }
+  73% { opacity: .78; }
+}
+
+html[data-season='newyear'] .joyHome .deep:not(.area)::after {
+  background:
+    radial-gradient(circle at 76% 27.6%, #ffecaaa6, #ffbc6a55 5%, transparent 15%),
+    radial-gradient(circle at 67% 58%, #ffb959b3, transparent 4%),
+    radial-gradient(circle at 84% 56%, #ffce82b3, transparent 5%);
+  mix-blend-mode: screen;
+}

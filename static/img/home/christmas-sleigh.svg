@@ -1,0 +1,74 @@
+<svg viewBox="0 0 268 106" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .front,.back {animation: run .85s ease-in-out infinite alternate;transform-origin: 57px 60px}
+      .back {animation-direction:alternate-reverse;transform-origin:86px 60px}
+      .deer {animation: bound 1.7s ease-in-out infinite}
+      .hand {animation: wave 1.3s ease-in-out infinite alternate;transform-origin:178px 51px}
+      .glint {animation: twinkle 1.5s ease-in-out infinite alternate}
+    }
+    @keyframes run {from{transform:rotate(-18deg)} to{transform:rotate(18deg)}}
+    @keyframes bound {50%{transform:translateY(-5px)}}
+    @keyframes wave {from{transform:rotate(-12deg)} to{transform:rotate(22deg)}}
+    @keyframes twinkle {to{opacity:.2}}
+  </style>
+  <defs>
+    <linearGradient id="coat" x2="0" y2="1"><stop stop-color="#ff5340"/><stop offset="1" stop-color="#ad1624"/></linearGradient>
+    <linearGradient id="fur" x2=".3" y2="1"><stop stop-color="#edb071"/><stop offset="1" stop-color="#b26234"/></linearGradient>
+    <path id="spark" fill="#fff3a4" d="M0-9 2-2 8 0 2 2 0 9-2 2-8 0-2-2Z"/>
+  </defs>
+  <g class="glint"><use href="#spark" x="116" y="27"/><use href="#spark" x="253" y="71"/><use href="#spark" x="102" y="85"/></g>
+  <g fill="none" stroke="#ffda76" stroke-width="2.8">
+    <path d="M46 51Q103 84 157 56M47 52Q98 99 154 59"/>
+  </g>
+  <g class="deer" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M94 54q16-16 17-6-2 10-16 12" fill="#fff1d9" stroke="#9d572a" stroke-width="3"/>
+    <g fill="none" stroke-width="8">
+      <g class="front">
+        <path stroke="#9c572e" d="m62 62-4 13-13 5"/><path stroke="#502b25" d="m45 80-3 1"/>
+        <path stroke="#d38c4c" d="M55 58 41 68 29 64"/><path stroke="#502b25" d="m29 64-4-1"/>
+      </g>
+      <g class="back">
+        <path stroke="#9c572e" d="m85 63 3 13 12 4"/><path stroke="#502b25" d="m100 80 3 1"/>
+        <path stroke="#d38c4c" d="m90 60 14 7 10-3"/><path stroke="#502b25" d="m114 64 3-1"/>
+      </g>
+    </g>
+    <path fill="url(#fur)" d="M34 43 48 27Q54 44 77 42C108 36 107 69 82 70Q43 74 34 43"/>
+    <path fill="#ffebc5" d="M44 53Q62 70 94 64Q64 82 44 53"/>
+    <path d="M72 45Q67 57 73 68" fill="none" stroke="#bd2424" stroke-width="6"/>
+    <path d="M38 29Q21 22 24 10M25 18l-8-4M44 29Q61 22 59 9M54 21l-2-9m7 4 8-4" stroke="#663b25" stroke-width="5" fill="none"/>
+    <path d="M46 31Q71 19 65 33 62 40 48 38" fill="#ce854a"/>
+    <path d="M14 42Q15 21 36 23C59 24 58 52 38 54Q9 59 14 42" fill="url(#fur)"/>
+    <ellipse cx="21" cy="46" rx="14" ry="10" fill="#ffe6c2"/>
+    <circle cx="11" cy="41" r="8" fill="#ed2a31"/><circle cx="9" cy="38" r="2.5" fill="#fff"/>
+    <circle cx="33" cy="36" r="4" fill="#311c16"/><circle cx="32" cy="34.5" r="1.5" fill="white"/>
+    <ellipse cx="40" cy="44" rx="5" ry="3" fill="#f18360"/>
+    <path d="M20 48q4 4 8-1" stroke="#622e22" stroke-width="1.8" fill="none"/>
+    <path d="M40 55 56 40" stroke="#147353" stroke-width="7"/><circle cx="45" cy="56" r="5" fill="#ffcf45"/>
+  </g>
+  <!-- 보따리와 선물 -->
+  <path fill="#b87a35" stroke="#814220" stroke-width="2" d="M187 74Q177 49 209 30L198 15Q212 9 218 16L231 13 224 30Q255 48 235 75Z"/>
+  <path d="M206 29l19-3m-15 6-12 10m22-12 9 11" stroke="#ffda72" stroke-width="4" fill="none"/>
+  <g transform="rotate(12 226 51)"><rect x="212" y="41" width="32" height="25" rx="2" fill="#167556"/><path d="M228 40v26m-17-17h34" stroke="#ffcf62" stroke-width="5"/></g>
+  <!-- 산타 -->
+  <path fill="url(#coat)" d="M142 78Q143 42 166 39 195 34 200 74Z"/>
+  <g class="hand">
+    <path d="M178 53Q190 48 195 34" fill="none" stroke="#cc2131" stroke-width="14" stroke-linecap="round"/>
+    <path d="M188 33Q187 18 195 17 205 15 202 32Z" fill="#247453"/>
+    <path d="m187 32 15 5" stroke="white" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <path fill="#fff7e8" d="M143 25Q125 31 133 46 123 55 140 59 150 72 162 59 180 61 179 44L175 27Z"/>
+  <ellipse cx="153" cy="34" rx="21" ry="15" fill="#ffbf8d"/>
+  <path d="M134 23Q147-7 172 7 181 11 183 21L170 16 172 24Z" fill="url(#coat)"/>
+  <circle cx="183" cy="20" r="6" fill="white"/>
+  <path d="M133 24Q153 17 173 26" fill="none" stroke="white" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="142" cy="33" r="2.6"/><circle cx="158" cy="33" r="2.6"/>
+  <path fill="#842027" d="M143 44h15q-8 17-15 0"/>
+  <path fill="white" d="M150 39Q136 37 133 46Q140 49 150 44 157 50 168 46Q163 37 150 39"/>
+  <ellipse cx="149" cy="39" rx="6" ry="4.5" fill="#ed7866"/>
+  <circle cx="146" cy="59" r="7" fill="#167556"/>
+  <!-- 썰매의 금빛 날과 별 -->
+  <path d="m158 81-6 16m61-16 7 16M124 85q-8 13 13 13h101" stroke="#ffd46b" fill="none" stroke-width="5" stroke-linecap="round"/>
+  <path d="M126 58Q167 77 211 58L238 48Q238 85 209 87H154Q134 86 126 58Z" fill="url(#coat)" stroke="#ffcd5a" stroke-width="4" stroke-linejoin="round"/>
+  <path d="m183 65 3 7 8 1-6 5 2 7-7-4-7 4 2-7-6-5 8-1Z" fill="#ffe28b"/>
+</svg>

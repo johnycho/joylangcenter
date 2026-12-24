@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 70">
+  <defs>
+    <radialGradient id="shine"><stop stop-color="white"/><stop offset="1" stop-color="#ffd459" stop-opacity="0"/></radialGradient>
+    <g id="star">
+      <circle r="24" fill="url(#shine)"/>
+      <path fill="#fff" d="M0-16 2-2 13 0 2 2 0 16-2 2-13 0-2-2Z"/>
+    </g>
+  </defs>
+  <use href="#star" x="16" y="14"/><use href="#star" x="141" y="36"/><use href="#star" x="257" y="22"/><use href="#star" x="322" y="17"/>
+</svg>

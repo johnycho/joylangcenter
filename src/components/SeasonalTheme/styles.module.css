@@ -1,0 +1,52 @@
+/* 시즌 테마 효과 캔버스: 화면에 고정, 클릭은 아래로 통과. 홍보 팝업(z-index 1000)보다는 아래 */
+.canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 900;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas {
+    display: none;
+  }
+}
+
+.snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.snowfall span {
+  position: absolute;
+  top: -36px;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  line-height: 1;
+  animation-name: drift, sway;
+  animation-timing-function: linear, ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: normal, alternate;
+}
+/* 낙하는 일정하게, 좌우 흔들림은 방향을 바꿀 때 부드럽게 감속한다. */
+.snowfall span:nth-child(even) { --sway: -20px; }
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(0, calc(100vh + 72px), 0) rotate(140deg); }
+}
+@keyframes sway {
+  from { translate: var(--sway, 20px) 0; }
+  to { translate: calc(-1 * var(--sway, 20px)) 0; }
+}
+
+@media (max-width: 820px) {
+  .snowfall span:nth-child(n+6) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowfall { display: none; }
+}

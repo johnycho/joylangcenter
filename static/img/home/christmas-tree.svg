@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 98">
+  <defs>
+    <g id="tier">
+      <path d="M0 0Q-17 25-35 34Q-41 45-21 42Q-9 49 0 45Q13 50 21 42Q41 46 35 34Q17 24 0 0" fill="#185842"/>
+      <path d="M0 0Q-18 23-36 35Q-18 39-10 33Q0 42 11 33Q18 38 36 35Q18 24 0 0" fill="#388156"/>
+      <path d="M0 0Q-14 20-34 32C-42 37-31 42-23 38Q-17 34-11 37T1 38Q9 32 15 36Q27 41 35 37Q39 34 32 31Q12 16 0 0" fill="#fff" stroke="#d2e5f4" stroke-width="1.8"/>
+      <path d="M0-1Q-11 16-24 22Q-11 26-6 21Q3 28 12 21L24 22Q11 16 0-1" fill="#388156"/>
+    </g>
+  </defs>
+  <ellipse cx="42" cy="91" rx="40" ry="6" fill="#e1eff8"/>
+  <rect x="37" y="72" width="10" height="20" fill="#995331"/>
+  <use href="#tier" transform="translate(42 36)"/>
+  <use href="#tier" transform="translate(42 22) scale(.8)"/>
+  <use href="#tier" transform="translate(42 11) scale(.58)"/>
+  <path d="M42 0 46 8 55 9 48 15 50 24 42 19 34 24 36 15 29 9 38 8Z" fill="#ffca4e" stroke="#ec982c" stroke-width="1.5"/>
+  <g fill="#db3435"><circle cx="33" cy="31" r="3.8"/><circle cx="55" cy="45" r="4.5"/><circle cx="23" cy="64" r="4.5"/><circle cx="53" cy="65" r="4"/></g>
+  <g fill="#ffe576"><circle cx="48" cy="30" r="3"/><circle cx="34" cy="47" r="4"/><circle cx="39" cy="66" r="4"/></g>
+  <rect x="15" y="78" width="18" height="15" rx="2" fill="#c72d3b"/><rect x="50" y="82" width="21" height="12" rx="2" fill="#208667"/>
+  <path d="M24 78v15m-9-10h18m27-1v12m-10-7h21" stroke="#ffd46a" stroke-width="3.5"/>
+</svg>

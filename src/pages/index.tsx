@@ -5,6 +5,7 @@ import Link from '@docusaurus/Link';
 import styles from './index.module.css';
 import '@site/src/css/home-concept.css';
 import BannerSlider from '@site/src/components/BannerSlider';
+import SeasonalTheme from '@site/src/components/SeasonalTheme';
 import NaverMap from '@site/src/components/NaverMap';
 import ServiceAreaMap from '@site/src/components/ServiceAreaMap';
 import {PhotoSlider, AssessSlider, CrewSlider, SpaceSection, ColumnPreview, FaqSlider} from '@site/src/components/HomeSliders';
@@ -184,7 +185,7 @@ function HomepageHero() {
 function SectionHead({eyebrow, title, sub}: {eyebrow: string; title: ReactNode; sub?: ReactNode}) {
   return (
     <>
-      <div className="eyebrow">{eyebrow}</div>
+      <div className="eyebrow"><span>{eyebrow}</span></div>
       <h2 className="t">{title}</h2>
       {sub && <p className="lead">{sub}</p>}
     </>
@@ -197,8 +198,6 @@ export default function Home(): ReactNode {
       description="[원주 언어치료 · 기업도시·지정면 언어치료 · 원주 조이언어발달센터] 조이 언어발달센터는 자폐스펙트럼장애, 지적장애, 유창성(말더듬)장애, 단순 언어발달장애, 조음(발음) 장애 아동의 기능적이고 즐거운 언어치료 수업을 만들어가고자 합니다.">
       <Head>
         <title>조이 언어발달센터</title>
-        {/* 첫 배너를 우선 로딩해 첫 화면 지연 최소화 */}
-        <link rel="preload" as="image" href="/img/index-banner-2.jpg" fetchpriority="high" />
         <meta property="og:title" content="조이 언어발달센터" />
         <meta property="og:description" content="즐거운 의사소통이 있는 곳, 조이 언어발달센터입니다. 원주 언어치료·언어발달센터." />
         <meta property="og:image" content="/img/joy-thumbnail.png" />
@@ -266,6 +265,7 @@ export default function Home(): ReactNode {
         </script>
       </Head>
 
+      <SeasonalTheme />
       <HomepageHero />
 
       <main>
@@ -286,7 +286,7 @@ export default function Home(): ReactNode {
           </div></section>
 
           {/* 믿고 맡길 수 있는 이유 */}
-          <section className="sec deep"><div className="wrap">
+          <section id="why-joy" className="sec deep"><div className="wrap">
             <SectionHead eyebrow="WHY JOY" title="믿고 맡길 수 있는 이유" sub={<>국가자격과 석사 전공, 연구·현장 경험을 두루 갖춘 치료진이<br />근거 기반으로 아이의 성장을 함께합니다.</>} />
             <div className="sgrid">
               {STATS.map((s) => (
@@ -329,7 +329,7 @@ export default function Home(): ReactNode {
           </div></section>
 
           {/* 치료는 이렇게 진행돼요 */}
-          <section className="sec proc"><div className="wrap">
+          <section id="process" className="sec proc"><div className="wrap">
             <SectionHead eyebrow="PROCESS" title="치료는 이렇게 진행돼요" sub="첫 상담부터 가정 연계까지, 한 걸음씩 함께합니다." />
             <div className="proc2">
               <div className="vsteps">
@@ -383,7 +383,7 @@ export default function Home(): ReactNode {
           </div></section>
 
         {/* 오시는 길 */}
-        <section className="sec" style={{background: 'linear-gradient(180deg,#fffaf1,#fff4e2)'}}>
+        <section id="location" className="sec location" style={{background: 'linear-gradient(180deg,#fffaf1,#fff4e2)'}}>
           <div className="wrap">
             <SectionHead eyebrow="LOCATION" title="오시는 길" />
             <div className={styles.locationCard}>

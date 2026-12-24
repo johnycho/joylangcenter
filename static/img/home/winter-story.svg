@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 124">
+  <style>
+    @media(prefers-reduced-motion:no-preference){
+      .arm{transform-origin:137px 79px;animation:wave 5s ease-in-out infinite}
+      .rabbit{transform-origin:190px 113px;animation:jump 5s ease-in-out infinite}
+      .spark{transform-origin:164px 24px;animation:shine 5s ease-out infinite}
+    }
+    @keyframes wave{0%,10%,45%,100%{transform:rotate(18deg)}24%,36%{transform:rotate(-19deg)}30%{transform:rotate(4deg)}}
+    @keyframes jump{0%,38%,61%,82%,100%{transform:translateY(0)}49%,71%{transform:translateY(-15px) rotate(-6deg)}}
+    @keyframes shine{0%,36%,85%,100%{opacity:0;transform:scale(.1)}55%,70%{opacity:1;transform:scale(1)}}
+  </style>
+  <defs>
+    <radialGradient id="snow" cx=".33" cy=".28" r=".75"><stop stop-color="white"/><stop offset=".65" stop-color="#f3fbff"/><stop offset="1" stop-color="#b6d6e6"/></radialGradient>
+  </defs>
+  <ellipse cx="120" cy="115" rx="116" ry="8" fill="#c0deed"/>
+  <path d="M9 100 31 62 23 65 46 26 62 58 56 58 77 100Z" fill="#248381"/>
+  <path d="M20 64 46 17 68 61 46 50 36 60 31 55Z" fill="#e5f6ff" stroke="#abcddc" stroke-width="2"/>
+  <g stroke="#894934" stroke-width="6" stroke-linecap="round">
+    <path d="M84 87 56 66M63 72V60"/>
+    <path class="arm" d="M137 79 170 57M160 64V52"/>
+  </g>
+  <g fill="url(#snow)" stroke="#90b9d1" stroke-width="2">
+    <ellipse cx="108" cy="86" rx="38" ry="32"/><circle cx="108" cy="42" r="29"/>
+  </g>
+  <path d="M84 29Q87-1 116 8Q130 11 136 30Z" fill="#138583"/>
+  <path d="M80 28 136 31" stroke="#f39b4c" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="109" cy="8" r="8" fill="#ffb652"/>
+  <g fill="#283951"><circle cx="101" cy="43" r="3.5"/><circle cx="123" cy="43" r="3.5"/><circle cx="110" cy="84" r="4"/><circle cx="110" cy="100" r="4"/></g>
+  <path d="M109 46 137 51 109 54Z" fill="#ed732a"/>
+  <path d="M105 56q9 8 17 0" stroke="#283951" stroke-width="2.5" fill="none"/>
+  <path d="M83 65Q112 73 133 64M90 70 82 92" stroke="#cb3549" stroke-width="12" stroke-linecap="round" fill="none"/>
+  <g class="rabbit">
+    <g fill="#fff8ed" stroke="#ba876a" stroke-width="2.3">
+      <ellipse cx="186" cy="46" rx="8" ry="23"/><ellipse cx="205" cy="44" rx="8" ry="23"/>
+      <ellipse cx="192" cy="96" rx="22" ry="19"/><ellipse cx="192" cy="69" rx="27" ry="23"/>
+    </g>
+    <path d="M181 86 209 87 216 113H172Z" fill="#c63357"/>
+    <path d="m180 86 27 15m-2-14-25 14" stroke="#ffc35e" stroke-width="5"/>
+    <circle cx="177" cy="66" r="3.5"/><circle cx="195" cy="66" r="3.5"/>
+    <path d="M182 73q5 9 10 0" stroke="#804537" stroke-width="3" fill="none"/>
+    <circle cx="204" cy="74" r="4" fill="#ff978e"/>
+  </g>
+  <path class="spark" d="M164 5 168 20 180 24 168 28 164 43 160 28 148 24 160 20Z" fill="#ffbf37"/>
+</svg>
