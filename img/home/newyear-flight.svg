@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 100">
+  <style>
+    @media(prefers-reduced-motion:no-preference) {
+      .wings {animation:beat 2.5s ease-in-out infinite;animation-delay:var(--offset,0s)}
+    }
+    @keyframes beat {
+      0%,32%,61%,100% {transform:scaleY(1)}
+      17%,47% {transform:scaleY(-.64)}
+      75%,90% {transform:scaleY(.37)}
+    }
+  </style>
+  <defs>
+    <g id="crane" fill="#583c37">
+      <path d="M-15-1Q-6-5 5-2L18-4Q24-8 27-4L34-3 24-2Q13-2 5 2L-8 3-31 5-13 1Z"/>
+      <g class="wings">
+        <path d="M4-1Q0-16-15-20L-34-26-26-20-32-21-23-16-28-17-22-13Q-13-7-11 1Z"/>
+        <path d="M-2-1Q8-20 20-20L32-23 25-18 30-19 18-13Q7-8 6 0Z" opacity=".78"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#crane" transform="translate(30 64) scale(.7)"/>
+  <use href="#crane" transform="translate(105 37) scale(1.07)" style="--offset:-.5s"/>
+  <use href="#crane" transform="translate(176 74) scale(.83)" style="--offset:-1.4s"/>
+  <use href="#crane" transform="translate(222 44) scale(.57)" style="--offset:-.3s"/>
+  <use href="#crane" transform="translate(274 19) scale(.38)" style="--offset:-.85s"/>
+</svg>
