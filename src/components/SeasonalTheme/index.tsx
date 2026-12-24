@@ -94,7 +94,6 @@ export default function SeasonalTheme() {
     if (!season) return;
     const root = document.documentElement;
     root.dataset.season = season.id;
-    if (season.winter) root.dataset.winter = '';
     const undo: (() => void)[] = [];
     for (const d of season.decorations ?? []) {
       const every = Math.max(1, d.every ?? 1);
@@ -108,7 +107,6 @@ export default function SeasonalTheme() {
     return () => {
       undo.forEach((f) => f());
       delete root.dataset.season;
-      delete root.dataset.winter;
     };
   }, [season]);
 
@@ -192,7 +190,7 @@ export default function SeasonalTheme() {
     };
   }, [season, motion]);
 
-  if (season?.winter) {
+  if (season?.id === 'christmas') {
     // 눈송이마다 시작 위치와 주기를 분산하고 프레임마다 다시 그리지 않는다.
     return (
       <>

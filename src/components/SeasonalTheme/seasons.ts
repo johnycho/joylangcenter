@@ -39,8 +39,6 @@ export type Season = {
   start: string;
   /** 'MM-DD' 종료일(포함) */
   end: string;
-  /** 배너·카드·장면과 눈송이·눈싸움을 함께 쓰는 겨울 테마 */
-  winter?: boolean;
   /** 내리는 효과. 없으면 장식만 */
   effect?: EffectKind;
   /** glyph 효과에 쓸 이모지. 무작위로 고른다 */
@@ -82,14 +80,12 @@ export const SEASONS: Season[] = [
     name: '크리스마스',
     start: '12-01',
     end: '12-26',
-    winter: true,
   },
   {
     id: 'newyear',
-    name: '새해·겨울',
+    name: '신년 해돋이',
     start: '12-27',
     end: '01-31',
-    winter: true,
   },
   {
     id: 'spring',

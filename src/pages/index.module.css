@@ -600,10 +600,10 @@
 }
 
 /* 장식과 빛을 분리해 장식은 고정하고 빛만 반짝인다. */
-:global(html[data-winter]) .hero::before,
-:global(html[data-winter]) .hero::after,
-:global(html[data-winter]) .ctaBand::before,
-:global(html[data-winter]) .ctaBand::after {
+:global(html[data-season='christmas']) .hero::before,
+:global(html[data-season='christmas']) .hero::after,
+:global(html[data-season='christmas']) .ctaBand::before,
+:global(html[data-season='christmas']) .ctaBand::after {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -613,23 +613,23 @@
   z-index: 6;
 }
 
-:global(html[data-winter]) .ctaBand {
+:global(html[data-season='christmas']) .ctaBand {
   position: relative;
 }
 
-:global(html[data-winter]) .ctaBand::before,
-:global(html[data-winter]) .ctaBand::after {
+:global(html[data-season='christmas']) .ctaBand::before,
+:global(html[data-season='christmas']) .ctaBand::after {
   background-size: clamp(175px, 20vw, 265px) auto;
 }
 
-:global(html[data-winter]) .hero::after,
-:global(html[data-winter]) .ctaBand::after {
+:global(html[data-season='christmas']) .hero::after,
+:global(html[data-season='christmas']) .ctaBand::after {
   background-image: var(--winter-sparkles);
 }
 
 @media (max-width: 820px) {
-  :global(html[data-winter]) .hero::before,
-  :global(html[data-winter]) .hero::after {
+  :global(html[data-season='christmas']) .hero::before,
+  :global(html[data-season='christmas']) .hero::after {
     background-size: clamp(156px, 48vw, 215px) auto;
   }
 }
@@ -640,18 +640,18 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :global(html[data-winter]) .hero::after,
-  :global(html[data-winter]) .ctaBand::after {
+  :global(html[data-season='christmas']) .hero::after,
+  :global(html[data-season='christmas']) .ctaBand::after {
     animation: winterTwinkle 3.6s ease-in-out infinite;
   }
 }
 
 /* 썰매는 배너 오른쪽 여백 안에서만 움직인다. 가운데 페이지 점과 왼쪽 상담 버튼을 피한다. */
-:global(html[data-winter]) .heroOverlay {
+:global(html[data-season='christmas']) .heroOverlay {
   overflow-x: clip;
 }
 
-:global(html[data-winter]) .heroOverlay::after {
+:global(html[data-season='christmas']) .heroOverlay::after {
   content: '';
   position: absolute;
   right: 0;
@@ -665,14 +665,14 @@
 }
 
 @media (max-width: 768px) {
-  :global(html[data-winter]) .heroOverlay::after {
+  :global(html[data-season='christmas']) .heroOverlay::after {
     bottom: -5px;
     width: clamp(94px, 28vw, 125px);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :global(html[data-winter]) .heroOverlay::after {
+  :global(html[data-season='christmas']) .heroOverlay::after {
     animation: sleighFlight 10s cubic-bezier(.12,.55,.58,1) -4.5s infinite;
   }
 }
@@ -686,10 +686,10 @@
 }
 
 /* 오시는 길의 주소 카드에 계절별 장면을 얹는다. */
-:global(html[data-winter]) .locationCard {
+:global(html[data-season='christmas']) .locationCard {
   position: relative;
 }
-:global(html[data-winter]) .locationCard::after {
+:global(html[data-season='christmas']) .locationCard::after {
   content: '';
   position: absolute;
   bottom: 100%;
@@ -700,7 +700,7 @@
   pointer-events: none;
 }
 @media (max-width: 600px) {
-  :global(html[data-winter]) .locationCard::after {
+  :global(html[data-season='christmas']) .locationCard::after {
     right: -8px;
     width: clamp(76px, 25vw, 116px);
   }
