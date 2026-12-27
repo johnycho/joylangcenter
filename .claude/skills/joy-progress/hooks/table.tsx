@@ -3,14 +3,19 @@ import type { EngineInterface } from 'claude-code'
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
 export type Part = { text: string; color?: string; bold?: boolean; href?: string }
-/** 표 한 칸: 글자 하나, 색이 다른 조각 여러 개, 또는 여러 줄(줄마다 조각들) */
-export type Cell = Part | { parts: Part[] } | { lines: Part[][] }
+/**
+ * 표 한 칸: 글자 하나, 색이 다른 조각 여러 개, 여러 줄(줄마다 조각들), 또는 요소 칸.
+ * 요소 칸(`node`)은 버튼·누르는 링크처럼 글자 조각으로 나타낼 수 없는 것을 칸 폭 상자 안에 그린다. 열 폭은 `text`(그 요소가
+ * 화면에서 차지하는 글, 예: 버튼이면 `[ 💾 ][ ✏️ ]`)로 잰다. 한 줄로 그려지는 요소만 넣는다.
+ */
+export type Cell = Part | { parts: Part[] } | { lines: Part[][] } | { node: unknown; text: string }
 /**
  * 표 열: `width` 는 내용이 없을 때의 폭(내용이 있으면 내용 폭을 쓴다), `max` 는 내용이 길어도 넘지 않을 폭,
  * `min` 은 줄일 수 있는 한계, `drop` 은 폭이 모자랄 때 숨기는 순서(큰 수부터, 없으면 숨기지 않음).
  * `align` 이 `center` 면 머리글과 칸 글을 열 폭 가운데에 둔다(없으면 왼쪽).
+ * `grow` 면 폭이 남을 때 남는 폭을 이 열이 받아 표가 주어진 폭(테두리 안쪽)을 채운다(없으면 남는 폭은 비워 둔다).
  */
-export type Col = { title: string; width: number; min?: number; max?: number; drop?: number; align?: 'center' }
+export type Col = { title: string; width: number; min?: number; max?: number; drop?: number; align?: 'center'; grow?: true }
 
 const GAP_MIN = 1
 /** 열에 max 를 따로 주지 않으면 내용 폭만큼 넓힌다(화면이 모자랄 때만 layoutColumns 가 줄인다) */
@@ -57,8 +62,13 @@ export function layoutColumns(cols: Col[], avail: number): { shown: number[]; wi
   }
   const ideal = shown.reduce((a, i) => a + (cols[i]?.width ?? 0), 0)
   const n = shown.length
-  // 넉넉하면 열은 내용 폭, 간격은 최소로 둔다(남는 폭은 표 오른쪽에 비워 칸 안에 여백이 생기지 않게)
-  if (ideal + sep(n, GAP_MIN) <= avail) return { shown, widths: shown.map(i => cols[i]?.width ?? 0), gap: GAP_MIN }
+  // 넉넉하면 열은 내용 폭, 간격은 최소로 둔다(남는 폭은 표 오른쪽에 비워 칸 안에 여백이 생기지 않게). grow 열이 있으면 그 열이 남는 폭을 받는다
+  if (ideal + sep(n, GAP_MIN) <= avail) {
+    const widths = shown.map(i => cols[i]?.width ?? 0)
+    const grow = shown.findIndex(i => cols[i]?.grow)
+    if (grow >= 0) widths[grow] = (widths[grow] ?? 0) + (avail - ideal - sep(n, GAP_MIN))
+    return { shown, widths, gap: GAP_MIN }
+  }
   const room = Math.max(0, avail - sep(n, GAP_MIN))
   const widths = shown.map(i => cols[i]?.width ?? 0)
   const mins = shown.map(i => Math.min(cols[i]?.min ?? 4, cols[i]?.width ?? 0))
@@ -97,7 +107,8 @@ export const EMPTY: Part = { text: '—', color: 'inactive' }
 
 
 /** 한 칸의 줄들(줄마다 글자 조각들) */
-export const linesOf = (cell: Cell | undefined): Part[][] => (!cell ? [[]] : 'lines' in cell ? (cell.lines.length > 0 ? cell.lines : [[]]) : 'parts' in cell ? [cell.parts] : [[cell]])
+export const linesOf = (cell: Cell | undefined): Part[][] =>
+  !cell ? [[]] : 'node' in cell ? [[{ text: cell.text }]] : 'lines' in cell ? (cell.lines.length > 0 ? cell.lines : [[]]) : 'parts' in cell ? [cell.parts] : [[cell]]
 
 /** 줄 여러 개를 한 칸으로. 한 줄이면 조각들 칸으로 둔다. */
 export const multiLine = (lines: Part[][]): Cell => (lines.length === 1 ? { parts: lines[0] ?? [] } : { lines })
@@ -135,18 +146,17 @@ export function ruleText(widths: number[], gap: number, avail: number, joint?: s
 }
 
 /**
- * 행 묶음 경계: 행마다 그 행 위에 가로줄을 그을지. 주지 않으면 여러 줄짜리 행이 있을 때만 행마다 긋는다(한 줄 행만 있으면 긋지 않음)
+ * 행 구분: 행마다 그 행 위에 가로줄을 그을지. 주지 않으면 행마다 긋는다(행이 한 줄이어도). 묶음으로 나눌 때만 지정한다
  */
 export function groupRules(rows: Cell[][], ruleBefore?: boolean[]): boolean[] {
   if (ruleBefore) return rows.map((_, i) => i > 0 && Boolean(ruleBefore[i]))
-  const multi = rows.some(r => r.some(c => linesOf(c).length > 1))
-  return rows.map((_, i) => multi && i > 0)
+  return rows.map((_, i) => i > 0)
 }
 
 /**
- * 머리글 아래와 표 끝에 가로줄을 긋고(세로줄 자리는 ┼·┴ 로 이음), 행 묶음 사이에도 긋는다.
+ * 머리글 아래와 표 끝에 가로줄을 긋고(세로줄 자리는 ┼·┴ 로 이음), 행 사이에도 긋는다.
  *
- * @param ruleBefore 행 번호마다 그 행 위에 가로줄을 그을지(묶음 구분). 주지 않으면 여러 줄짜리 행이 있을 때 행마다 긋는다
+ * @param ruleBefore 행 번호마다 그 행 위에 가로줄을 그을지(묶음 구분). 주지 않으면 행마다 긋는다
  */
 export function Table({ ui, cols, rows, avail, ruleBefore }: { ui: Ui; cols: Col[]; rows: Cell[][]; avail: number; ruleBefore?: boolean[] }) {
   const { Box, Text, Link } = ui
@@ -178,8 +188,13 @@ export function Table({ ui, cols, rows, avail, ruleBefore }: { ui: Ui; cols: Col
       <Box key={key} flexDirection="row">
         {shown.flatMap((ci, k) => {
           const lines = linesOf(cells[ci])
+          const source = cells[ci]
           const cell =
-            lines.length === 1 ? (
+            source && 'node' in source ? (
+              <Box key={`c${String(ci)}`} flexDirection="row" width={widths[k]} flexShrink={0} justifyContent={justifyOf(ci)}>
+                {source.node as never}
+              </Box>
+            ) : lines.length === 1 ? (
               <Box key={`c${String(ci)}`} flexDirection="row" width={widths[k]} flexShrink={0} justifyContent={justifyOf(ci)}>
                 {partsLine(lines[0] ?? [], isHead)}
               </Box>

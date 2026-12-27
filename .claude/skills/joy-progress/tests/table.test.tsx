@@ -68,10 +68,10 @@ test('가로줄: 묶음 구분을 쓰면 세로줄 자리에 ┼, 아니면 이�
   expect(ruleText([3, 2], 1, 5, '┼')).toBe('────┼')
 })
 
-test('행 묶음 구분선: 지정한 묶음 경계, 지정이 없으면 여러 줄 행이 있을 때 행마다', async () => {
+test('행 구분선: 지정이 없으면 행마다(한 줄 행도), 지정하면 그 묶음 경계만', async () => {
   const one = [[{ text: 'a' }], [{ text: 'b' }]]
   const multi = [[{ text: 'a' }], [{ lines: [[{ text: 'b' }], [{ text: 'c' }]] }], [{ text: 'd' }]]
-  expect(groupRules(one)).toEqual([false, false])
+  expect(groupRules(one)).toEqual([false, true])
   expect(groupRules(multi)).toEqual([false, true, true])
   expect(groupRules(one, [true, false])).toEqual([false, false])
   expect(groupRules(multi, [false, false, true])).toEqual([false, false, true])
@@ -80,4 +80,19 @@ test('행 묶음 구분선: 지정한 묶음 경계, 지정이 없으면 여러 
 test('가운데 정렬 열도 폭 계산은 같다', async () => {
   const cols = [{ title: '상태', width: 4, min: 2, align: 'center' as const }, { title: '레포', width: 10 }]
   expect(measureColumns(cols, [[{ text: '⏳' }, { text: 'rms-server' }]]).map(c => c.align)).toEqual(['center', undefined])
+})
+
+test('요소 칸(node)은 열 폭을 text 로 잰다', async () => {
+  const cols = [{ title: '동작', width: 2 }]
+  const measured = measureColumns(cols, [[{ node: null, text: '[ 💾 ][ ✏️ ]' }]])
+  expect(measured[0]?.width).toBe(cellWidth('[ 💾 ][ ✏️ ]'))
+})
+
+test('grow 열은 남는 폭을 받아 표가 주어진 폭을 채운다', async () => {
+  const cols = [{ title: 'a', width: 3 }, { title: 'b', width: 5, grow: true as const }, { title: 'c', width: 2 }]
+  const { widths, gap } = layoutColumns(cols, 40)
+  expect(widths.reduce((x, w) => x + w, 0) + 2 * (gap * 2 + 1)).toBe(40)
+  expect(widths).toEqual([3, 29, 2])
+  // grow 가 없으면 남는 폭은 비워 둔다
+  expect(layoutColumns([{ title: 'a', width: 3 }], 40).widths).toEqual([3])
 })

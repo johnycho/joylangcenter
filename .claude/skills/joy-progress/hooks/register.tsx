@@ -36,7 +36,7 @@ const tick = atom({ plugin: 'joy-progress', key: 'tick' } as const, 0)
 const active = atom({ plugin: 'joy-progress', key: 'active' } as const, false)
 /** /bot-status --pin 으로 고정했으면 빈 문자열이 아닌 값 */
 const pin = atom({ plugin: 'joy-progress', key: 'pin' } as const, '')
-/** 경고·실행 중이라 저절로 보이는 표를 [✕] 로 숨겼는지(이 세션). /bot-status 를 실행하면 다시 보인다 */
+/** 경고·실행 중이라 저절로 보이는 표를 [✖️] 로 숨겼는지(이 세션). /bot-status 를 실행하면 다시 보인다 */
 const bandHidden = atom({ plugin: 'joy-progress', key: 'bandHidden' } as const, false)
 // [↻] 을 누른 뒤 다시 읽는 중인지
 const refreshBusy = atom({ plugin: 'joy-progress', key: 'refreshBusy' } as const, false)
@@ -581,7 +581,7 @@ export const register: Register = on => {
     await recover($)
     ensureTimers($)
     if (!(isActive || (await isActiveSession($)))) return next(e)
-    // [✕] 로 숨긴 표는 상태 명령을 실행하면 다시 보인다
+    // [✖️] 로 숨긴 표는 상태 명령을 실행하면 다시 보인다
     await update($, bandHidden, () => false)
     return runStatus(STATUS_COMMAND, STATUS_WHAT, e.args, {
       setPinned: async isOn => void (await update($, pin, () => (isOn ? 'auto' : ''))),

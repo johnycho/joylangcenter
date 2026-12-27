@@ -12,7 +12,8 @@ export function textWidth(s: string): number {
 }
 
 export const REFRESH_LABEL = '🔄'
-export const CLOSE_LABEL = '✕'
+/** 닫기·숨김: 다른 아이콘 버튼처럼 두 칸 그림 문자 */
+export const CLOSE_LABEL = '✖️'
 export const BUSY_LABEL = '⏳'
 /** 새로고침 중 번갈아 보이는 모래시계: 둘 다 두 칸이라 바뀌어도 버튼 폭이 같다 */
 export const BUSY_FRAMES = [BUSY_LABEL, '⌛'] as const
@@ -35,12 +36,15 @@ export function refreshLabelOf(busy: boolean, frame: number): string {
 const buttonWidth = (label: string) => textWidth(label) + 4
 
 /**
- * 머리글 오른쪽 버튼 영역 폭: `[ 🔄 ][ ✕ ]`(사이 빈칸 없이 붙임)가 차지하는 폭으로 고정해 제목 줄이 흔들리지 않게 한다.
+ * 머리글 오른쪽 버튼 영역 폭: `[ 🔄 ][ ✖️ ]`(사이 빈칸 없이 붙임)가 차지하는 폭으로 고정해 제목 줄이 흔들리지 않게 한다.
  * 새로고침 중 두 칸짜리 `⏳` 로 바뀌어도 들어가도록 둘 중 넓은 쪽으로 잡는다.
  */
-export function buttonsWidth(hasClose: boolean): number {
-  return Math.max(buttonWidth(REFRESH_LABEL), buttonWidth(BUSY_LABEL)) + (hasClose ? buttonWidth(CLOSE_LABEL) : 0)
+export function buttonsWidth(hasClose: boolean, extra: readonly string[] = []): number {
+  return extra.reduce((n, label) => n + buttonWidth(label), 0) + Math.max(buttonWidth(REFRESH_LABEL), buttonWidth(BUSY_LABEL)) + (hasClose ? buttonWidth(CLOSE_LABEL) : 0)
 }
+
+/** 머리글에 더 붙이는 버튼(새로고침 앞): 아이콘 한 글자 */
+export type HeaderAction = { key: string; label: string; onPress: () => void }
 
 /** 엔진이 입력창 위 영역에 그리는 접기 토글 `[-]` 안내. 좁으면 빈 문자열. */
 export function collapseHint(inner: number): string {
@@ -53,8 +57,9 @@ export function collapseHint(inner: number): string {
  *
  * @param busy 새로고침이 도는 중이면 `[🔄]` 를 모래시계로 바꿔 눌린 것을 보인다(버튼과 버튼 영역 폭은 그대로)
  * @param frame 모래시계를 뒤집는 데 쓰는 프레임 번호
+ * @param actions 새로고침 앞에 더 붙이는 버튼(없으면 새로고침·닫기만)
  */
-export function BoardHeader({ ui, title, onRefresh, onClose, busy = false, frame = 0 }: { ui: Ui; title: string; onRefresh: () => void; onClose?: () => void; busy?: boolean; frame?: number }) {
+export function BoardHeader({ ui, title, onRefresh, onClose, busy = false, frame = 0, actions = [] }: { ui: Ui; title: string; onRefresh: () => void; onClose?: () => void; busy?: boolean; frame?: number; actions?: readonly HeaderAction[] }) {
   const { Box, Text, Button } = ui
   return (
     <Box flexDirection="row" justifyContent="space-between">
@@ -63,7 +68,10 @@ export function BoardHeader({ ui, title, onRefresh, onClose, busy = false, frame
           {title}
         </Text>
       </Box>
-      <Box flexDirection="row" flexShrink={0} justifyContent="flex-end" width={buttonsWidth(Boolean(onClose))}>
+      <Box flexDirection="row" flexShrink={0} justifyContent="flex-end" width={buttonsWidth(Boolean(onClose), actions.map(a => a.label))}>
+        {actions.map(a => (
+          <Button key={a.key} label={a.label} onPress={a.onPress} />
+        ))}
         <Button key="refresh" label={refreshLabelOf(busy, frame)} hotkey="r" onPress={onRefresh} />
         {onClose && <Button key="close" label={CLOSE_LABEL} hotkey="x" onPress={onClose} />}
       </Box>
